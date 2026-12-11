@@ -758,11 +758,11 @@ function makePlan(p) {
   const large = A > 5000;
   let riparianNote = '';
   if (large) {
+    // wettest low ground, capped at 10% of the property
+    if (fall >= 1) { let got = 0; for (const c of free().filter(c => c.bd > homeR && c.wet >= .8).sort((a, b) => a.e - b.e)) { if (got > A * .1) break; c.zone = 'riparian'; got += c.a; riparianNote = 1; } }
     free().forEach(c => {
       if (c.bd <= homeR) return;
-      if (fall >= 1 && c.wet >= .75) { c.zone = 'riparian'; riparianNote = 1; }
-      else if (c.edge < Math.max(5, cs * .9)) c.zone = 'shelter';
-      else c.zone = 'paddock';
+      c.zone = c.edge < Math.max(5, cs * .9) ? 'shelter' : 'paddock';
     });
   }
   const Ag = Math.max(sumA(free()), 1);
