@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SiteFlora</title>
+<meta name="description" content="SiteFlora finds your property boundary, reads local soil, sun, slope and climate, and draws a planting plan on a map: zones, plant placement and drainage features.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top">
+  <div class="brand"><svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><path d="M16 29V14" stroke="#f4c430" stroke-width="2.6" stroke-linecap="round"/><path d="M16 15C16 8 21 4 28 4c0 7-5 11-12 11z" fill="#8fd18b"/><path d="M16 19C16 13 11 9 4 9c0 6 5 10 12 10z" fill="#cdeec5"/></svg><b>SiteFlora</b></div>
+  <div class="who">
+    <label for="userSel">Profile</label>
+    <select id="userSel"></select>
+    <button id="userNewBtn" class="ghost">New profile</button>
+  </div>
+</header>
+<div id="userNew" class="bar" hidden>
+  <form id="userNewForm"><label for="userNewName">Profile name</label><input id="userNewName" required maxlength="60" placeholder="e.g. Dylan"><button>Create</button><button type="button" class="ghost" id="userNewCancel">Cancel</button></form>
+</div>
+<main>
+  <section id="panel">
+    <nav id="tabs" role="tablist">
+      <button role="tab" data-t="prop" aria-selected="true">Property</button>
+      <button role="tab" data-t="site">Site data</button>
+      <button role="tab" data-t="plan">Plan</button>
+      <button role="tab" data-t="me">Profile</button>
+    </nav>
+
+    <div class="tab" id="t-prop">
+      <div class="row">
+        <select id="propSel" aria-label="Saved property"></select>
+        <button id="propNew" class="ghost">New property</button>
+      </div>
+      <label for="propName">Property name</label>
+      <input id="propName" maxlength="80" placeholder="Home">
+      <form id="addrForm">
+        <label for="addr">Address</label>
+        <div class="row"><input id="addr" placeholder="Street, suburb, city, country" autocomplete="street-address"><button>Find</button></div>
+      </form>
+      <ul id="addrResults" class="results"></ul>
+
+      <h3>Boundary</h3>
+      <p id="bSrc" class="note">No boundary yet. Find an address first.</p>
+      <div class="row wrap">
+        <button id="bFind" class="ghost">Look up parcel</button>
+        <button id="bEdit" class="ghost">Drag corners</button>
+        <button id="bDraw" class="ghost">Draw new</button>
+        <button id="undo" class="ghost" disabled>Undo</button>
+      </div>
+
+      <h3>Existing features</h3>
+      <p class="note">Buildings and trees from OpenStreetMap are added when you analyse. Many garden trees aren't mapped: use the satellite view and add them.</p>
+      <div class="row wrap">
+        <button id="addTree" class="ghost">Add tree</button>
+        <button id="addBld" class="ghost">Add building</button>
+        <button id="addWet" class="ghost">Mark wet spot</button>
+      </div>
+      <ul id="featList" class="list"></ul>
+
+      <h3>Your soil (optional)</h3>
+      <p class="note">If you've dug or tested the soil, enter it here. It overrides the regional soil model.</p>
+      <div class="row">
+        <select id="soilTex" aria-label="Soil texture"><option value="">Texture: use model</option><option>Sand</option><option>Sandy loam</option><option>Loam</option><option>Silt loam</option><option>Clay loam</option><option>Clay</option></select>
+        <input id="soilPh" type="number" min="3.5" max="9.5" step="0.1" placeholder="pH" aria-label="Soil pH" style="max-width:6em">
+      </div>
+
+      <h3>Goals for this property</h3>
+      <div id="goals" class="checks"></div>
+
+      <button id="analyse" class="primary">Analyse site and make plan</button>
+      <ul id="steps" class="steps"></ul>
+    </div>
+
+    <div class="tab" id="t-site" hidden><div id="siteOut"><p class="empty">Analyse a property to see its climate, soil, topography and sun.</p></div></div>
+    <div class="tab" id="t-plan" hidden><div id="planOut"><p class="empty">Your planting plan appears here after analysis.</p></div></div>
+
+    <div class="tab" id="t-me" hidden>
+      <label for="meName">Profile name</label>
+      <input id="meName" maxlength="60">
+      <h3>Default goals for new properties</h3>
+      <div id="meGoals" class="checks"></div>
+      <h3>Plants you like</h3>
+      <form id="likeForm" class="row"><input id="likeIn" list="plantList" placeholder="Plant or type, e.g. feijoa, ferns" aria-label="Plant you like"><button>Add</button></form>
+      <div id="likes" class="chips"></div>
+      <h3>Plants you don't want</h3>
+      <form id="dislikeForm" class="row"><input id="dislikeIn" list="plantList" placeholder="e.g. roses, mint" aria-label="Plant you don't want"><button>Add</button></form>
+      <div id="dislikes" class="chips"></div>
+      <datalist id="plantList"></datalist>
+      <h3>Saved properties</h3>
+      <ul id="propList" class="list"></ul>
+      <h3>Backup</h3>
+      <p class="note">Profiles are saved in this browser only. Export a backup to move them to another device.</p>
+      <div class="row wrap">
+        <button id="exp" class="ghost">Export backup</button>
+        <label class="btn ghost" for="imp">Import backup</label><input id="imp" type="file" accept="application/json" hidden>
+        <button id="delUser" class="danger">Delete profile</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="mapWrap">
+    <div id="map" aria-label="Property map"></div>
+    <div id="mapTools">
+      <button id="baseBtn">Street map</button>
+    </div>
+    <div id="hint" hidden></div>
+    <div id="legend" hidden></div>
+  </section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="plants.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
