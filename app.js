@@ -374,6 +374,7 @@ async function analyse() {
   ];
   jobs.forEach(([id, t]) => step(id, t + '…', 'run'));
   await Promise.all(jobs.map(([id, t, f]) => f().then(() => step(id, t, 'ok')).catch(e => { console.warn(id, e); step(id, t + ': failed (' + e.message + '). The plan uses defaults for this.', 'bad'); })));
+  if (!site.osm && p.site?.osm) { site.osm = p.site.osm; step('osm', 'Buildings and mapped trees: servers busy, kept the data from your last analysis', 'bad'); }
   p.site = site; save();
   $('#analyse').disabled = false; $('#analyse').textContent = 'Refresh data and plan';
   drawProp(); replan(); showTab('plan');
@@ -471,8 +472,8 @@ async function osm(p) {
   const q = `[out:json][timeout:25];(way["building"](${bb});node["natural"="tree"](${bb});way["natural"~"^(wood|scrub|tree_row)$"](${bb});way["landuse"="forest"](${bb});way["waterway"~"^(stream|river|brook|ditch|drain|canal|tidal_channel)$"](${bb}););out geom;`;
   let d = null, err;
   // public Overpass servers are often busy; try several, with one retry on the main one
-  for (const ep of ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']) {
-    try { d = await getJSON(ep + '?data=' + encodeURIComponent(q), {}, 30000); if (!Array.isArray(d.elements)) throw new Error('bad response'); break; }
+  for (const ep of ['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass-api.de/api/interpreter']) {
+    try { d = await getJSON(ep + '?data=' + encodeURIComponent(q), {}, 25000); if (!Array.isArray(d.elements)) throw new Error('bad response'); break; }
     catch (e) { err = e; d = null; await new Promise(r => setTimeout(r, 1500)); }
   }
   if (!d) throw err;
