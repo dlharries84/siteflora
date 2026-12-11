@@ -33,14 +33,14 @@ try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) { db = null; }
 if (!db || !Array.isArray(db.users)) db = {users: [], cur: null};
 const newUser = name => ({id: uid(), name, defaults: {prod: true, orn: false, low: true, nat: true, pol: true}, likes: [], dislikes: [], props: [], curProp: null});
 if (!db.users.length) { const u = newUser('My profile'); db.users.push(u); db.cur = u.id; }
-for (const u of db.users) for (const p of u.props) { p.extra ||= []; p.uzones ||= []; p.troughs ||= []; }
+for (const u of db.users) for (const p of u.props) { p.extra ||= []; p.uzones ||= []; p.troughs ||= []; p.streams ||= []; }
 const rings = p => [p.boundary, ...(p.extra || []).map(e => e.pts)].filter(r => r && r.length >= 3);
 const allPts = p => rings(p).flat();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { console.warn('save failed', e); } };
 const user = () => db.users.find(u => u.id === db.cur) || db.users[0];
 const prop = () => { const u = user(); return u.props.find(p => p.id === u.curProp) || null; };
 function newProp(u) {
-  const p = {id: uid(), name: 'Property ' + (u.props.length + 1), address: '', lat: null, lon: null, cc: '', boundary: [], bsrc: '', goals: {...u.defaults}, trees: [], blds: [], wets: [], extra: [], uzones: [], troughs: [], site: null, created: Date.now()};
+  const p = {id: uid(), name: 'Property ' + (u.props.length + 1), address: '', lat: null, lon: null, cc: '', boundary: [], bsrc: '', goals: {...u.defaults}, trees: [], blds: [], wets: [], extra: [], uzones: [], troughs: [], streams: [], site: null, created: Date.now()};
   u.props.push(p); u.curProp = p.id; return p;
 }
 
@@ -179,7 +179,7 @@ $('#addrForm').onsubmit = async e => {
 async function pickAddress(r) {
   let p = prop(); if (!p) p = newProp(user());
   if (p.site || p.boundary.length) { p = newProp(user()); }
-  Object.assign(p, {address: r.label, lat: r.lat, lon: r.lon, cc: r.cc, boundary: [], extra: [], uzones: [], troughs: [], bsrc: '', site: null, plan: null});
+  Object.assign(p, {address: r.label, lat: r.lat, lon: r.lon, cc: r.cc, boundary: [], extra: [], uzones: [], troughs: [], streams: [], bsrc: '', site: null, plan: null});
   if (/^Property \d+$/.test(p.name)) p.name = r.label.split(',').slice(0, 2).join(',').trim();
   $('#addrResults').innerHTML = '';
   save(); renderAll();
@@ -190,7 +190,7 @@ async function pickAddress(r) {
 $('#soilTex').onchange = $('#soilPh').onchange = () => { const p = prop(); if (!p) return; p.soilOv = {tex: $('#soilTex').value, ph: $('#soilPh').value}; save(); replan(); };
 /* ---------- boundary ---------- */
 let undoStack = [];
-const snap = () => { const p = prop(); if (!p) return; undoStack.push(JSON.stringify({boundary: p.boundary, bsrc: p.bsrc, bsrcText: p.bsrcText, trees: p.trees, blds: p.blds, wets: p.wets, extra: p.extra, uzones: p.uzones, troughs: p.troughs})); if (undoStack.length > 30) undoStack.shift(); $('#undo').disabled = false; };
+const snap = () => { const p = prop(); if (!p) return; undoStack.push(JSON.stringify({boundary: p.boundary, bsrc: p.bsrc, bsrcText: p.bsrcText, trees: p.trees, blds: p.blds, wets: p.wets, extra: p.extra, uzones: p.uzones, troughs: p.troughs, streams: p.streams})); if (undoStack.length > 30) undoStack.shift(); $('#undo').disabled = false; };
 $('#undo').onclick = () => { const p = prop(); const s = undoStack.pop(); if (!p || !s) return; Object.assign(p, JSON.parse(s)); $('#undo').disabled = !undoStack.length; save(); drawProp(); replan(); };
 
 async function linzParcel(lat, lon) {
@@ -238,12 +238,12 @@ let mode = null, temp = [], tempLine = null;
 function setMode(m, text) {
   mode = m; temp = []; if (tempLine) { tempLine.remove(); tempLine = null; }
   L_edit.clearLayers();
-  const BTN = {edit: 'bEdit', boundary: 'bDraw', parcel: 'bAdd', tree: 'addTree', bld: 'addBld', wet: 'addWet', trough: 'addTrough', uzone: 'addZone'};
+  const BTN = {edit: 'bEdit', boundary: 'bDraw', parcel: 'bAdd', tree: 'addTree', bld: 'addBld', wet: 'addWet', trough: 'addTrough', uzone: 'addZone', stream: 'addStream'};
   Object.values(BTN).forEach(id => $('#' + id).setAttribute('aria-pressed', false));
   const h = $('#hint');
   if (!m) { h.hidden = true; map.getContainer().style.cursor = ''; return; }
   BTN[m] && $('#' + BTN[m]).setAttribute('aria-pressed', true);
-  const fin = (m === 'boundary' || m === 'bld' || m === 'uzone') ? '<button id="hFin">Finish shape</button>' : '<button id="hFin">Done</button>';
+  const fin = (m === 'boundary' || m === 'bld' || m === 'uzone' || m === 'stream') ? '<button id="hFin">Finish shape</button>' : '<button id="hFin">Done</button>';
   h.innerHTML = `<span id="hTxt">${esc(text)}</span>${fin}<button id="hCan" class="ghost" style="color:#fff;border-color:#fff">Cancel</button>`;
   h.hidden = false; map.getContainer().style.cursor = 'crosshair';
   $('#hCan').onclick = () => { setMode(null); drawProp(); };
@@ -252,7 +252,8 @@ function setMode(m, text) {
 }
 function finishShape() {
   const p = prop();
-  if (p && temp.length >= 3) {
+  if (p && mode === 'stream' && temp.length >= 2) { snap(); p.streams.push({id: uid(), pts: temp.slice(), w: +($('#streamW')?.value || 1)}); save(); }
+  else if (p && temp.length >= 3) {
     snap();
     if (mode === 'boundary') { p.boundary = temp.slice(); p.bsrc = 'drawn'; p.bsrcText = 'Drawn by you.'; }
     if (mode === 'bld') p.blds.push({id: uid(), pts: temp.slice(), h: 5});
@@ -264,7 +265,7 @@ function finishShape() {
 map.on('click', e => {
   const p = prop(); if (!mode || !p) return;
   const ll = [e.latlng.lat, e.latlng.lng];
-  if (mode === 'boundary' || mode === 'bld' || mode === 'uzone') {
+  if (mode === 'boundary' || mode === 'bld' || mode === 'uzone' || mode === 'stream') {
     temp.push(ll);
     if (tempLine) tempLine.setLatLngs(temp); else tempLine = L.polyline(temp, {color: '#f4c430', weight: 3, dashArray: '6 4'}).addTo(L_edit);
     L.circleMarker(ll, {radius: 5, color: '#16241a', fillColor: '#f4c430', fillOpacity: 1}).addTo(L_edit);
@@ -296,6 +297,7 @@ $('#addTree').onclick = () => setMode('tree', 'Click on each existing tree you w
 $('#addBld').onclick = () => setMode('bld', 'Click the corners of the building or shed, then Finish.');
 $('#addWet').onclick = () => setMode('wet', 'Click where water sits after rain.');
 $('#addTrough').onclick = () => setMode('trough', 'Click each stock water trough.');
+$('#addStream').onclick = () => setMode('stream', 'Click along the stream from one end to the other, then Finish. Extend past the boundary if it runs off the property.');
 $('#bAdd').onclick = () => setMode('parcel', 'Click inside each neighbouring parcel that belongs to this property.');
 let uzoneType = 'vegx';
 $('#addZone').onclick = () => { uzoneType = $('#zoneType').value; setMode('uzone', 'Click the corners of the ' + UZ_TYPES[uzoneType].toLowerCase() + ', then Finish.'); };
@@ -312,6 +314,9 @@ function drawProp() {
   if (p) {
     p.extra.forEach(e => L.polygon(e.pts, {color: '#ffffff', weight: 3, fill: false}).bindTooltip(esc(e.name || 'Added parcel')).addTo(L_bound));
     p.uzones.forEach(z => L.polygon(z.pts, {color: '#f4c430', weight: 2, dashArray: '4 4', fill: false}).bindTooltip('Your zone: ' + esc(UZ_TYPES[z.type] || z.type)).addTo(L_bound));
+    const sline = (pts, own) => L.polyline(pts, {color: '#5ec8ff', weight: own ? 5 : 4, opacity: .95}).bindTooltip(own ? 'Stream (you drew)' : 'Stream from OpenStreetMap').addTo(L_feat);
+    p.streams.forEach(st => sline(st.pts, 1));
+    (p.site?.osm?.streams || []).forEach(st => sline(st.pts, 0));
     p.troughs.forEach(t => L.circleMarker([t.lat, t.lon], {radius: 7, color: '#fff', weight: 2, fillColor: '#5b8fb0', fillOpacity: 1}).bindTooltip('Water trough').addTo(L_feat));
   }
   if (p) {
@@ -336,6 +341,7 @@ function renderFeat() {
     ...p.blds.map((b, i) => ['blds', b.id, 'Building ' + (i + 1)]),
     ...p.wets.map((w, i) => ['wets', w.id, 'Wet spot ' + (i + 1)]),
     ...p.troughs.map((w, i) => ['troughs', w.id, 'Water trough ' + (i + 1)]),
+    ...p.streams.map((w, i) => ['streams', w.id, 'Stream ' + (i + 1) + ' (you drew)']),
     ...p.extra.map(e => ['extra', e.id, 'Added parcel: ' + (e.name || 'parcel')]),
   ];
   $('#featList').innerHTML = items.map(([k, id, l]) => `<li><span>${esc(l)}</span><button class="ghost" data-k="${k}" data-id="${id}">Remove</button></li>`).join('');
@@ -462,7 +468,7 @@ async function elevation(p) {
 async function osm(p) {
   const b = bbox(allPts(p).map(([la, lo]) => [lo, la])), pad = .0004;
   const bb = [b[1] - pad, b[0] - pad, b[3] + pad, b[2] + pad].map(v => v.toFixed(6)).join(',');
-  const q = `[out:json][timeout:25];(way["building"](${bb});node["natural"="tree"](${bb});way["natural"~"^(wood|scrub|tree_row)$"](${bb});way["landuse"="forest"](${bb}););out geom;`;
+  const q = `[out:json][timeout:25];(way["building"](${bb});node["natural"="tree"](${bb});way["natural"~"^(wood|scrub|tree_row)$"](${bb});way["landuse"="forest"](${bb});way["waterway"~"^(stream|river|brook|ditch|drain|canal|tidal_channel)$"](${bb}););out geom;`;
   let d = null, err;
   // public Overpass servers are often busy; try several, with one retry on the main one
   for (const ep of ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']) {
@@ -470,7 +476,7 @@ async function osm(p) {
     catch (e) { err = e; d = null; await new Promise(r => setTimeout(r, 1500)); }
   }
   if (!d) throw err;
-  const blds = [], trees = [], woods = [];
+  const blds = [], trees = [], woods = [], streams = [];
   for (const el of d.elements) {
     const tg = el.tags || {};
     if (el.type === 'way' && tg.building && el.geometry) {
@@ -482,13 +488,15 @@ async function osm(p) {
     } else if (el.type === 'node' && tg.natural === 'tree') {
       const h = parseFloat(tg.height) || 8, r = (parseFloat(tg.diameter_crown) || 6) / 2;
       trees.push({lat: el.lat, lon: el.lon, h, r, osm: 1});
+    } else if (el.type === 'way' && tg.waterway && el.geometry) {
+      streams.push({pts: el.geometry.map(g => [g.lat, g.lon]), type: tg.waterway, name: tg.name || '', w: parseFloat(tg.width) || (tg.waterway === 'river' ? 8 : tg.waterway === 'stream' ? 2 : 1)});
     } else if (el.type === 'way' && el.geometry) {
       const pts = el.geometry.map(g => [g.lat, g.lon]);
       if (tg.natural === 'tree_row') pts.forEach((g, i) => i % 2 || trees.push({lat: g[0], lon: g[1], h: 8, r: 3, osm: 1}));
       else { pts.pop(); woods.push({pts, h: 10}); }
     }
   }
-  return {blds, trees, woods};
+  return {blds, trees, woods, streams};
 }
 
 /* refresh forecast when an older analysis is opened */
@@ -551,6 +559,7 @@ const ZONES = {
   keep: ['Under existing trees', '#5f7a3a'], path: ['Gravel drip strip', '#a8a29e'],
   vegx: ['Existing vegetable patch', '#c97b2a'], paddock: ['Paddock or pasture', '#e3e7b0'], shelter: ['Shelterbelt', '#1f4d2b'],
   riparian: ['Wetland and gully planting', '#2a7fb8'], trough: ['Stock water area', '#8fb3c9'], asis: ['Left as it is', '#bdbdbd'],
+  channel: ['Stream channel', '#5ec8ff'], streamside: ['Stream-edge planting', '#237a9e'],
 };
 const KCOL = {fruit: '#c0392b', berry: '#8e44ad', veg: '#e67e22', herb: '#9b59b6', tree: '#1e5631', shrub: '#2e8b57', hedge: '#14532d', perennial: '#e84393', grass: '#b5a642', fern: '#2f855a', ground: '#7cb342', climber: '#6d4c41'};
 const KNAME = {fruit: 'fruit tree', berry: 'berry', veg: 'vegetable', herb: 'herb', tree: 'tree', shrub: 'shrub', hedge: 'hedge', perennial: 'perennial', grass: 'grass', fern: 'fern', ground: 'groundcover', climber: 'climber'};
@@ -581,7 +590,7 @@ function scorePlant(pl, ctx, zt, sunL) {
   }
   if (pl.warm && ctx.warm < 3) return null;
   if (!pl.sun.includes(sunL)) return null;
-  if (zt === 'rain' || zt === 'riparian') { if (!pl.wet) return null; sc += pl.wet * 2; why.push(pl.wet === 2 ? 'likes wet ground' : 'copes with wet spells'); }
+  if (zt === 'rain' || zt === 'riparian' || zt === 'streamside') { if (!pl.wet) return null; sc += pl.wet * 2; why.push(pl.wet === 2 ? 'likes wet ground' : 'copes with wet spells'); }
   else if ((ctx.drain === 'slow') && pl.w === 1 && !pl.wet && !['veg', 'herb'].includes(zt)) { sc -= 2; warn.push('Dislikes heavy wet soil: plant on a mound or add grit'); }
   if (ctx.ph != null && pl.ph) {
     if (ctx.ph < pl.ph[0] - .5 || ctx.ph > pl.ph[1] + .5) { sc -= 3; warn.push(`Prefers pH ${pl.ph[0]}–${pl.ph[1]} (site about ${r1(ctx.ph)})`); }
@@ -602,13 +611,13 @@ function scorePlant(pl, ctx, zt, sunL) {
   return {pl, sc, why, warn};
 }
 const UZ_TYPES = {vegx: 'Existing vegetable patch', veg: 'New vegetable beds', herb: 'Kitchen herbs', orchard: 'Fruit trees and berries', sunbed: 'Sunny beds', partbed: 'Part-shade beds', shadebed: 'Shade garden', border: 'Boundary screen planting', shelter: 'Shelterbelt', rain: 'Rain garden', riparian: 'Wetland and gully planting', paddock: 'Paddock or pasture', open: 'Open lawn or patio', asis: 'Leave as it is'};
-const NOPLANT = ['open', 'path', 'paddock', 'trough', 'asis'];
+const NOPLANT = ['open', 'path', 'paddock', 'trough', 'asis', 'channel'];
 const ZKINDS = {
   herb: ['herb'], veg: ['veg'], orchard: ['fruit', 'berry'],
   sunbed: ['perennial', 'shrub', 'grass', 'ground', 'herb', 'berry'], partbed: ['perennial', 'shrub', 'fern', 'ground', 'grass', 'berry'],
   shadebed: ['fern', 'perennial', 'shrub', 'ground', 'grass'], border: ['hedge', 'shrub', 'tree', 'climber'],
   rain: ['perennial', 'grass', 'shrub', 'tree', 'fern'], keep: ['fern', 'ground', 'perennial'],
-  shelter: ['tree', 'hedge', 'shrub'], riparian: ['grass', 'shrub', 'tree', 'perennial', 'fern'],
+  shelter: ['tree', 'hedge', 'shrub'], streamside: ['grass', 'shrub', 'tree', 'perennial', 'fern'], riparian: ['grass', 'shrub', 'tree', 'perennial', 'fern'],
 };
 function pickPlants(zt, sunL, n, ctx, big, extraFilter) {
   let c = PLANTS.filter(pl => ZKINDS[zt].includes(pl.k) && (!extraFilter || extraFilter(pl)));
@@ -655,6 +664,8 @@ function makePlan(p) {
   const outerD = (x, y) => segs.reduce((m, [a, b]) => Math.min(m, segD(x, y, a, b)), Infinity);
   const uz = (p.uzones || []).map(z => ({type: z.type, pts: z.pts.map(v => pr.f(...v))}));
   const troughs = (p.troughs || []).map(t => pr.f(t.lat, t.lon));
+  const strs = [...(p.streams || []).map(t => ({...t, own: 1})), ...(s.osm?.streams || [])].map(t => ({w: t.w || 1, pts: t.pts.map(v => pr.f(...v))}));
+  const strD = (x, y) => { let m = Infinity, w = 1; for (const t of strs) for (let i = 0; i < t.pts.length - 1; i++) { const d = segD(x, y, t.pts[i], t.pts[i + 1]); if (d < m) { m = d; w = t.w; } } return {d: m, w}; };
   const CS = clamp(Math.sqrt(A / 1400), 1.2, 12), homeR = 35;
   const south = la0 < 0;
   // obstacles
@@ -753,6 +764,10 @@ function makePlan(p) {
   cells.forEach(c => { const z = uz.slice().reverse().find(z => pip(c.x, c.y, z.pts)); if (z) { c.zone = z.type; c.uz = 1; } });
   const userHas = t => uz.some(z => z.type === t);
   cells.forEach(c => { if (c.zone) return; if (c.tree) c.zone = 'keep'; else if (c.bd < Math.max(.6, cs * .5)) c.zone = 'path'; });
+  // streams: channel, then a planted buffer (wider on large properties)
+  const buf = A > 5000 ? 10 : 3;
+  let streamA = 0;
+  if (strs.length) cells.forEach(c => { if (c.zone) return; const {d, w} = strD(c.x, c.y); c.sd = d; if (d <= w / 2) c.zone = 'channel'; else if (d <= w / 2 + buf) { c.zone = 'streamside'; streamA += c.a; } });
   cells.forEach(c => { if (!c.zone && troughs.some(([tx, ty]) => Math.hypot(c.x - tx, c.y - ty) < Math.max(6, cs * .8))) c.zone = 'trough'; });
   // large properties: garden near the house, the rest stays productive land
   const large = A > 5000;
@@ -831,7 +846,7 @@ function makePlan(p) {
       continue;
     }
     const n = z.z === 'border' ? (A > 600 ? 3 : 2) : clamp(Math.round(z.area / 15) + 1, 2, 6);
-    z.picks = pickPlants(z.z, z.sunL, n, ctx, big || ['shelter', 'riparian'].includes(z.z));
+    z.picks = pickPlants(z.z, z.sunL, n, ctx, big || ['shelter', 'riparian', 'streamside'].includes(z.z));
     if (z.z === 'border') z.picks.sort((a, b) => (b.pl.k === 'hedge') - (a.pl.k === 'hedge'));
     if (!z.picks.length) continue;
     const zp = [];
@@ -878,7 +893,7 @@ function makePlan(p) {
     if (best) drains.push({t: 'pipe', a: best.v, b: [rx, ry], d: best.d});
   }
   const planted = Object.values(zoneInfo).filter(z => !NOPLANT.includes(z.z)).reduce((t, z) => t + z.area, 0);
-  return {large, homeR, CS, pr, poly, cs, cells, zoneInfo, placed, drains, A, roof, fall, slope, downDeg, south, rainA, rainNote, planted, ctx,
+  return {streamCount: strs.length, streamOwn: (p.streams || []).length, large, homeR, CS, pr, poly, cs, cells, zoneInfo, placed, drains, A, roof, fall, slope, downDeg, south, rainA, rainNote, planted, ctx,
     sunAvg: cells.reduce((t, c) => t + c.sun, 0) / cells.length, sunWAvg: cells.reduce((t, c) => t + c.sunW, 0) / cells.length,
     fullShare: cells.filter(c => c.sl === 'F').length / cells.length, bldCount: blds.length, bldAssumed: blds.filter(b => b.hs === 'assumed').length, treeCount: trees.length};
 }
@@ -1004,6 +1019,8 @@ function renderPlan() {
     vegx: 'Your existing vegetable patch, kept where it is. Rotate crop families through its beds each year as below.',
     paddock: 'Grazing or pasture, left unplanted. Keep clumps of shade trees for stock, and fence any new planting until it is established.',
     shelter: 'A windbreak of trees and tall shrubs along the outer boundary. Fence it from stock for the first 3 to 5 years.',
+    channel: 'The stream itself. Leave it unplanted and keep its banks undisturbed.',
+    streamside: 'A planted buffer each side of the stream. Dense, wet-tolerant natives hold the banks, shade the water, filter runoff and give habitat. Fence it from stock. In New Zealand, stock exclusion rules can require fencing streams more than 1 m wide; check with your regional council.',
     riparian: 'The lowest, wettest ground the elevation model shows (a guess: check it on the ground). Planting wet-tolerant natives here slows runoff, filters sediment and keeps stock off soft ground. Fence it from stock.',
     trough: 'Around the trough: lay a gravel or concrete pad to stop pugging, make sure overflow drains away from waterways, and plant shade trees nearby, fenced until established.',
     asis: 'You marked this to be left as it is.',
@@ -1020,6 +1037,8 @@ function renderPlan() {
   if (plan.rainA) dr.push(`A rain garden of about ${Math.round(plan.rainA)} m², ${esc(plan.rainNote)}. Keep it at least 3 m from buildings and check where underground services run before digging.`);
   if (plan.drains.some(d => d.t === 'swale')) dr.push('A swale or cut-off drain uphill of the house (dashed blue line) catches runoff from upslope and steers it around the building.');
   if (plan.drains.some(d => d.t === 'pipe')) dr.push('Send the nearest downpipe overflow to the rain garden (dotted line). Confirm with your council whether stormwater must go to a public drain.');
+  if (plan.streamCount) dr.push(`${plan.streamCount} stream${plan.streamCount > 1 ? 's' : ''} ${plan.streamOwn ? '(including ones you drew) ' : 'from OpenStreetMap '}cross${plan.streamCount > 1 ? '' : 'es'} or run near the property. Keep a planted buffer of at least ${plan.A > 5000 ? 10 : 3} m each side, keep fertiliser and stock out of it, and don't send rain garden or trough overflow straight into the water.`);
+  else if (plan.large) dr.push('No stream is mapped here. If one runs through the property, draw it with Draw stream on the Property tab.');
   if (dc.k === 'slow') dr.push('Heavy soil: dig in compost rather than sand, avoid working it when wet, and use raised beds for vegetables.');
   if (dc.k === 'fast') dr.push('Free-draining soil: mulch 75 mm deep and add compost every year to hold moisture.');
   if (plan.fall < .4) dr.push('The elevation model shows the site as nearly flat, so it can\'t see small dips. Watch where puddles sit after heavy rain and mark them as wet spots to move the rain garden.');
