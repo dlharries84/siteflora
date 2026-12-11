@@ -36,7 +36,15 @@ if (!db.users.length) { const u = newUser('My profile'); db.users.push(u); db.cu
 for (const u of db.users) for (const p of u.props) { p.extra ||= []; p.uzones ||= []; p.troughs ||= []; p.streams ||= []; }
 const rings = p => [p.boundary, ...(p.extra || []).map(e => e.pts)].filter(r => r && r.length >= 3);
 const allPts = p => rings(p).flat();
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { console.warn('save failed', e); } };
+// In the iOS/Android app, also keep data in native storage: the WebView's localStorage can be cleared by the OS.
+const NATIVE = !!window.Capacitor?.isNativePlatform?.();
+const NP = NATIVE ? window.Capacitor.Plugins : null;
+const save = () => {
+  db.savedAt = Date.now();
+  const j = JSON.stringify(db);
+  try { localStorage.setItem(KEY, j); } catch (e) { console.warn('save failed', e); }
+  if (NP?.Preferences) NP.Preferences.set({key: KEY, value: j}).catch(e => console.warn('native save failed', e));
+};
 const user = () => db.users.find(u => u.id === db.cur) || db.users[0];
 const prop = () => { const u = user(); return u.props.find(p => p.id === u.curProp) || null; };
 function newProp(u) {
@@ -132,7 +140,14 @@ $('#delUser').onclick = e => {
   if (!db.users.length) db.users.push(newUser('My profile'));
   db.cur = db.users[0].id; delete b.dataset.sure; b.textContent = 'Delete profile'; save(); renderAll();
 };
-$('#exp').onclick = () => {
+$('#exp').onclick = async () => {
+  if (NP?.Filesystem && NP?.Share) {
+    try {
+      const w = await NP.Filesystem.writeFile({path: 'siteflora-backup.json', data: JSON.stringify(db, null, 1), directory: 'CACHE', encoding: 'utf8'});
+      await NP.Share.share({title: 'SiteFlora backup', url: w.uri});
+    } catch (e) { flash('Could not export: ' + e.message); }
+    return;
+  }
   const blob = new Blob([JSON.stringify(db, null, 1)], {type: 'application/json'});
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'siteflora-backup.json'; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
@@ -244,10 +259,20 @@ function setMode(m, text) {
   if (!m) { h.hidden = true; map.getContainer().style.cursor = ''; return; }
   BTN[m] && $('#' + BTN[m]).setAttribute('aria-pressed', true);
   const fin = (m === 'boundary' || m === 'bld' || m === 'uzone' || m === 'stream') ? '<button id="hFin">Finish shape</button>' : '<button id="hFin">Done</button>';
-  h.innerHTML = `<span id="hTxt">${esc(text)}</span>${fin}<button id="hCan" class="ghost" style="color:#fff;border-color:#fff">Cancel</button>`;
+  const gps = m !== 'edit' && m !== 'parcel' && navigator.geolocation ? '<button id="hGps">Use my location</button>' : '';
+  h.innerHTML = `<span id="hTxt">${esc(text)}</span>${gps}${fin}<button id="hCan" class="ghost" style="color:#fff;border-color:#fff">Cancel</button>`;
   h.hidden = false; map.getContainer().style.cursor = 'crosshair';
   $('#hCan').onclick = () => { setMode(null); drawProp(); };
   $('#hFin').onclick = finishShape;
+  if ($('#hGps')) $('#hGps').onclick = () => {
+    flashHint('Finding your location…');
+    navigator.geolocation.getCurrentPosition(pos => {
+      const ll = [pos.coords.latitude, pos.coords.longitude], acc = Math.round(pos.coords.accuracy);
+      L.circle(ll, {radius: acc, color: '#4285f4', weight: 1, fillOpacity: .12, interactive: false}).addTo(L_edit);
+      map.panTo(ll); placeAt(ll);
+      flashHint(`Placed at your location (accurate to about ${acc} m${acc > 15 ? ': drag the map and click to fine-tune if needed' : ''}). ` + text);
+    }, err => flashHint('Location unavailable: ' + err.message), {enableHighAccuracy: true, timeout: 20000, maximumAge: 0});
+  };
   if (m === 'edit') editVerts();
 }
 function finishShape() {
@@ -262,9 +287,9 @@ function finishShape() {
   }
   setMode(null); drawProp(); replan();
 }
-map.on('click', e => {
+map.on('click', e => placeAt([e.latlng.lat, e.latlng.lng]));
+function placeAt(ll) {
   const p = prop(); if (!mode || !p) return;
-  const ll = [e.latlng.lat, e.latlng.lng];
   if (mode === 'boundary' || mode === 'bld' || mode === 'uzone' || mode === 'stream') {
     temp.push(ll);
     if (tempLine) tempLine.setLatLngs(temp); else tempLine = L.polyline(temp, {color: '#f4c430', weight: 3, dashArray: '6 4'}).addTo(L_edit);
@@ -280,7 +305,7 @@ map.on('click', e => {
   } else if (mode === 'trough') { snap(); p.troughs.push({id: uid(), lat: ll[0], lon: ll[1]}); save(); drawProp(); replan(); }
   else if (mode === 'tree') { snap(); p.trees.push({id: uid(), lat: ll[0], lon: ll[1], h: 8, r: 3}); save(); drawProp(); replan(); }
   else if (mode === 'wet') { snap(); p.wets.push({id: uid(), lat: ll[0], lon: ll[1]}); save(); drawProp(); replan(); }
-});
+}
 function editVerts() {
   const p = prop(); if (!p || !p.boundary.length) return;
   const icon = L.divIcon({className: 'vtx'});
@@ -1103,5 +1128,10 @@ function renderAll() {
   refreshForecast(p);
 }
 renderAll();
+if (NP?.Preferences) NP.Preferences.get({key: KEY}).then(r => {
+  if (!r?.value) { save(); return; }
+  const d = JSON.parse(r.value);
+  if (Array.isArray(d.users) && (d.savedAt || 0) > (db.savedAt || 0)) { db = d; for (const u of db.users) for (const p of u.props) { p.extra ||= []; p.uzones ||= []; p.troughs ||= []; p.streams ||= []; } window.SiteFlora.db = db; renderAll(); }
+}).catch(e => console.warn('native load failed', e));
 window.SiteFlora = {db, plan: () => plan, replan};
 }

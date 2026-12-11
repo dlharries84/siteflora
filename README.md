@@ -25,3 +25,27 @@ Profiles and properties are stored in the browser's localStorage. Use Export/Imp
 - `style.css` – styles
 - `app.js` – data fetching, plan engine, map drawing, profiles
 - `plants.js` – plant library (hardiness, sun, water, soil, upkeep, native region)
+
+## Native apps (iOS and Android)
+
+The `ios/` and `android/` folders are Capacitor 9 projects that wrap the same web app. Data stays on the device (localStorage mirrored into native Preferences); there are no accounts or servers.
+
+Build steps (needs Node 24+, Android Studio for Android, a Mac with Xcode for iOS):
+
+```
+npm install
+npm run sync          # copies the web app into www/ (Leaflet bundled locally) and syncs both platforms
+npm run open:android  # build/run from Android Studio
+npm run open:ios      # build/run from Xcode
+```
+
+The app ID is `nz.siteflora.app`. Change it in `capacitor.config.json`, `android/app/build.gradle` and the Xcode project before the first store upload if you want a different one; it can't change after publishing.
+
+### Still to do before store submission
+
+- App icons and splash screens (`npx @capacitor/assets generate` from a 1024 px icon)
+- Keys or app-friendly providers for map imagery and address search (Esri imagery and public Nominatim/Overpass aren't meant for app traffic); confirm Open-Meteo's non-commercial terms cover a free app
+- A contact email in `privacy.html`, then host it (GitHub Pages serves it at /privacy.html)
+- Store listings: screenshots, description, App Privacy (Apple) and Data safety (Google) forms
+- Google Play: new personal accounts need a 12-tester, 14-day closed test before production
+- Test GPS placement, backup export (share sheet) and import on real devices
