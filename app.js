@@ -423,8 +423,10 @@ async function osm(p) {
   const bb = [b[1] - pad, b[0] - pad, b[3] + pad, b[2] + pad].map(v => v.toFixed(6)).join(',');
   const q = `[out:json][timeout:25];(way["building"](${bb});node["natural"="tree"](${bb});way["natural"~"^(wood|scrub|tree_row)$"](${bb});way["landuse"="forest"](${bb}););out geom;`;
   let d = null, err;
-  for (const ep of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']) {
-    try { d = await getJSON(ep, {method: 'POST', body: 'data=' + encodeURIComponent(q), headers: {'Content-Type': 'application/x-www-form-urlencoded'}}, 30000); break; } catch (e) { err = e; }
+  // public Overpass servers are often busy; try several, with one retry on the main one
+  for (const ep of ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']) {
+    try { d = await getJSON(ep + '?data=' + encodeURIComponent(q), {}, 30000); if (!Array.isArray(d.elements)) throw new Error('bad response'); break; }
+    catch (e) { err = e; d = null; await new Promise(r => setTimeout(r, 1500)); }
   }
   if (!d) throw err;
   const blds = [], trees = [], woods = [];
@@ -706,6 +708,12 @@ function makePlan(p) {
   const op = free().filter(c => c.sl !== 'S').sort((a, b) => a.bd - b.bd || b.sun - a.sun);
   grow(op[Math.floor(op.length * .15)] || op[0], c => c.sl !== 'S', A * openShare, 'open');
   free().forEach(c => c.zone = c.sl === 'F' ? 'sunbed' : c.sl === 'P' ? 'partbed' : 'shadebed');
+  // fold slivers of special zones (too small to build) back into ordinary beds
+  for (const zz of ['veg', 'herb', 'orchard', 'rain', 'open']) {
+    const zc = cells.filter(c => c.zone === zz);
+    if (zc.length && zc.length * ca < 4) zc.forEach(c => c.zone = c.sl === 'F' ? 'sunbed' : c.sl === 'P' ? 'partbed' : 'shadebed');
+  }
+  if (!cells.some(c => c.zone === 'rain')) { rainA = 0; }
   // pick plants per zone and place them
   const big = A > 2500;
   const zoneInfo = {};
