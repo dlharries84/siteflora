@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <header id="top">
@@ -50,6 +50,7 @@
         <button id="bFind" class="ghost">Look up parcel</button>
         <button id="bEdit" class="ghost">Drag corners</button>
         <button id="bDraw" class="ghost">Draw new</button>
+        <button id="bAdd" class="ghost">Add neighbouring parcel</button>
         <button id="undo" class="ghost" disabled>Undo</button>
       </div>
 
@@ -59,8 +60,17 @@
         <button id="addTree" class="ghost">Add tree</button>
         <button id="addBld" class="ghost">Add building</button>
         <button id="addWet" class="ghost">Mark wet spot</button>
+        <button id="addTrough" class="ghost">Water trough</button>
       </div>
       <ul id="featList" class="list"></ul>
+
+      <h3>Your zones</h3>
+      <p class="note">Draw areas you've already decided on, such as an existing vegetable patch or a paddock. Suggestions fill in around them.</p>
+      <div class="row">
+        <select id="zoneType" aria-label="Zone type"><option value="vegx">Existing vegetable patch</option><option value="veg">New vegetable beds</option><option value="orchard">Fruit trees and berries</option><option value="paddock">Paddock or pasture</option><option value="shelter">Shelterbelt</option><option value="riparian">Wetland and gully planting</option><option value="sunbed">Sunny beds</option><option value="partbed">Part-shade beds</option><option value="shadebed">Shade garden</option><option value="herb">Kitchen herbs</option><option value="border">Boundary screen planting</option><option value="rain">Rain garden</option><option value="open">Open lawn or patio</option><option value="asis">Leave as it is</option></select>
+        <button id="addZone" class="ghost">Draw zone</button>
+      </div>
+      <ul id="zoneList" class="list"></ul>
 
       <h3>Your soil (optional)</h3>
       <p class="note">If you've dug or tested the soil, enter it here. It overrides the regional soil model.</p>
@@ -113,7 +123,7 @@
   </section>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="plants.js?v=2"></script>
-<script src="app.js?v=2"></script>
+<script src="plants.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
