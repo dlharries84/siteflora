@@ -122,6 +122,8 @@ function render(el, ctx) {
   if (!plan || !p.site?.climate) { el.innerHTML = '<p class="empty">Analyse a property to get its planting calendar. Dates come from that property\'s frost dates, temperatures and forecast.</p>'; return; }
   const c = p.site.climate, south = plan.south, extra = (p.calExtra || []);
   const fromPlan = planCrops(plan);
+  const starter = !fromPlan.ann.length && !extra.some(n => CROPS[n]);
+  if (starter) fromPlan.ann = ['Lettuce', 'Tomato', 'Courgette', 'Climbing beans', 'Carrot', 'Silverbeet', 'Peas', 'Garlic'];
   const annNames = [...new Set([...fromPlan.ann, ...extra.filter(n => CROPS[n])])];
   const perNames = [...new Set([...fromPlan.per, ...extra.filter(n => PER[n])])];
   const W = nowWeek();
@@ -178,7 +180,7 @@ function render(el, ctx) {
   const startW = Math.floor(startM * 52 / 12);
   const cells = arr => { let s = '', i = 0; while (i < WK) { const w = wrap(startW + i); const v = arr(w); let j = i + 1; while (j < WK && arr(wrap(startW + j)) === v) j++; if (v) s += `<i class="b-${v}" style="left:${i / WK * 100}%;width:${(j - i) / WK * 100}%"></i>`; i = j; } return s; };
   const now = ((W - startW + WK) % WK) / WK * 100;
-  h += `<h2>Your year</h2><p class="src">Best windows for this property, starting this month. <span class="key"><i class="b-ind"></i>sow indoors <i class="b-plant"></i>sow or plant out <i class="b-hv"></i>harvest</span></p>`;
+  h += `<h2>Your year</h2>${starter ? '<p class="note">Your plan has no vegetable beds yet, so these are popular starter crops. Draw a vegetable zone or add crops below to make it yours.</p>' : ''}<p class="src">Best windows for this property, starting this month. <span class="key"><i class="b-ind"></i>sow indoors <i class="b-plant"></i>sow or plant out <i class="b-hv"></i>harvest</span></p>`;
   h += `<div class="tl"><div class="tl-head"><span></span><div>${months.map(i => `<b>${MON[i]}</b>`).join('')}</div></div>`;
   const rows = [];
   for (const n of annNames) {
