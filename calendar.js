@@ -58,6 +58,13 @@ const PER = {
 const GENERAL = {1: 'Water deeply, not often; keep mulch topped up', 3: 'Sow green manure in empty beds', 5: 'Plant trees, shrubs and hedges as the soil cools', 6: 'Plant bare-root fruit trees', 7: 'Plant bare-root fruit trees; prune roses', 9: 'Weed and mulch before the spring flush', 10: 'Spread compost on beds before planting', 12: 'Check irrigation; water new plantings'};
 
 const WK = 52;
+const pad = n => String(n).padStart(2, '0');
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const parseD = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const addDays = (s, n) => { const d = parseD(s); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const daysSince = s => Math.round((parseD(today()) - parseD(s)) / 864e5);
+const nice = s => parseD(s).toLocaleDateString('en', {day: 'numeric', month: 'short'});
+const ACTS = {sowed: 'Sowed', 'sowed-tray': 'Sowed in trays', planted: 'Planted out', harvested: 'Harvested', note: 'Note'};
 const wrap = w => ((w % WK) + WK) % WK;
 // Smooth daily climate from the 12 monthly means: value at week w (0 = first week of January).
 function curve(arr) { return w => { const m = (w * 7 + 3.5) / 30.44 - .5, i = Math.floor(m), f = m - i; return arr[wrap(i) % 12] * (1 - f) + arr[(wrap(i) + 1) % 12] * f; }; }
@@ -122,11 +129,16 @@ function render(el, ctx) {
   const soilT = p.site.fc?.soilT;
 
   // ---- this week ----
+  const diary = (p.diary ||= []);
+  const lastSow = n => diary.filter(e => e.crop === n && /sowed|planted/.test(e.action)).sort((a, b) => b.date.localeCompare(a.date))[0];
   const sowNow = [], soon = [], pickNow = [];
   for (const n of annNames) {
     const w = win[n], cr = CROPS[n];
     const how = w.indoor[W] && w.plant[W] ? 'sow in trays, or plant out bought seedlings' : w.indoor[W] ? 'sow in trays indoors' : w.plant[W] ? (cr.ind ? 'plant seedlings out' : 'sow outdoors') : '';
-    if (how) sowNow.push({n, how, note: [w.indoor[W] && !w.plant[W] ? `plant out in about ${cr.ind} weeks` : '', cr.succ ? `repeat every ${cr.succ} weeks for a steady supply` : ''].filter(Boolean).join('; '), soilWarn: w.plant[W] && !cr.ind && soilT != null && cr.soil && soilT < cr.soil ? `soil is ${Math.round(soilT)} °C, below the ${cr.soil} °C it likes` : ''});
+    const ls = lastSow(n), since = ls ? daysSince(ls.date) : null;
+    if (how && ls && cr.succ && since < cr.succ * 7) continue; // sown recently: wait for the next succession
+    if (how && ls && !cr.succ && since < 120) continue; // one sowing a season is enough
+    if (how) sowNow.push({n, act: w.plant[W] ? (cr.ind ? 'planted' : 'sowed') : 'sowed-tray', last: ls && cr.succ ? `last sown ${since} days ago: time for the next sowing` : '', how, note: [w.indoor[W] && !w.plant[W] ? `plant out in about ${cr.ind} weeks` : '', cr.succ ? `repeat every ${cr.succ} weeks for a steady supply` : ''].filter(Boolean).join('; '), soilWarn: w.plant[W] && !cr.ind && soilT != null && cr.soil && soilT < cr.soil ? `soil is ${Math.round(soilT)} °C, below the ${cr.soil} °C it likes` : ''});
     else for (let k = 1; k <= 4; k++) if (w.plant[wrap(W + k)] || w.indoor[wrap(W + k)]) { soon.push({n, wk: k, how: w.indoor[wrap(W + k)] ? 'sow indoors' : (cr.ind ? 'plant out' : 'sow')}); break; }
     if (w.harvest[W]) pickNow.push(n);
   }
@@ -153,9 +165,9 @@ function render(el, ctx) {
   const li = a => a.length ? '<ul>' + a.join('') + '</ul>' : '';
   let h = `<h2>This week</h2><p class="src">${new Date().toLocaleDateString('en', {day: 'numeric', month: 'long'})}${soilT != null ? `, soil ${Math.round(soilT)} °C` : ''}. Based on this property's climate and forecast.</p>`;
   h += `<div class="week">`;
-  h += `<section><h3>Sow and plant</h3>${sowNow.length ? li(sowNow.map(s => `<li><b>${esc(s.n)}</b>: ${esc(s.how)}${s.note ? `<br><span class="src">${esc(s.note)}</span>` : ''}${s.soilWarn ? `<br><span class="warnline">${esc(s.soilWarn)}</span>` : ''}</li>`)) : '<p class="note">Nothing from your plan is due this week.</p>'}
+  h += `<section><h3>Sow and plant</h3>${sowNow.length ? li(sowNow.map(s => `<li><b>${esc(s.n)}</b>: ${esc(s.how)}${s.note ? `<br><span class="src">${esc(s.note)}</span>` : ''}${s.last ? `<br><span class="src">${esc(s.last)}</span>` : ''}${s.soilWarn ? `<br><span class="warnline">${esc(s.soilWarn)}</span>` : ''}<br><button class="ghost log" data-crop="${esc(s.n)}" data-act="${s.act}">Done: log it</button></li>`)) : '<p class="note">Nothing from your plan is due this week.</p>'}
     ${soon.length ? `<p class="src">Coming up: ${soon.map(s => `${esc(s.n)} (${esc(s.how)} in ${s.wk} week${s.wk > 1 ? 's' : ''})`).join(', ')}</p>` : ''}</section>`;
-  h += `<section><h3>Harvest</h3>${pickNow.length ? li(pickNow.map(n => `<li>${esc(n)}</li>`)) : '<p class="note">Nothing ready yet.</p>'}<p class="src">Assumes crops went in during their best window.</p></section>`;
+  h += `<section><h3>Harvest</h3>${pickNow.length ? li(pickNow.map(n => `<li>${esc(n)} <button class="ghost log" data-crop="${esc(n)}" data-act="harvested">Log harvest</button></li>`)) : '<p class="note">Nothing ready yet.</p>'}<p class="src">Assumes crops went in during their best window.</p></section>`;
   h += `<section><h3>Jobs</h3>${li([...perJobs.map(j => `<li><b>${esc(j.n)}</b>: ${esc(j.task)}</li>`), ...(gen ? [`<li>${esc(gen[1])}</li>`] : [])]) || '<p class="note">No routine jobs this month.</p>'}</section>`;
   if (alerts.length) h += `<section><h3>Weather</h3>${li(alerts.map(a => `<li>${esc(a)}</li>`))}</section>`;
   h += `</div>`;
@@ -181,6 +193,34 @@ function render(el, ctx) {
   }
   h += rows.join('') + '</div>';
   if (perNames.length) h += '<p class="src">Dots mark care jobs for fruit and perennials: tap or hover for the job.</p>';
+  // ---- diary ----
+  const exp = [];
+  for (const e of diary) {
+    const cr = CROPS[e.crop]; if (!cr || !/sowed|planted/.test(e.action)) continue;
+    const first = addDays(e.date, (e.action === 'sowed-tray' ? (cr.ind || 0) * 7 : 0) + cr.mat), end = addDays(first, (cr.hv || 4) * 7);
+    if (daysSince(end) > 0) continue;
+    const got = diary.some(x => x.crop === e.crop && x.action === 'harvested' && x.date >= first);
+    exp.push({crop: e.crop, first, end, got, from: e});
+  }
+  exp.sort((a, b) => a.first.localeCompare(b.first));
+  const totals = {};
+  diary.filter(e => e.action === 'harvested' && e.qty && daysSince(e.date) < 365).forEach(e => { const k = e.crop + '|' + (e.unit || ''); totals[k] = (totals[k] || 0) + +e.qty; });
+  const allNames = [...new Set([...Object.keys(CROPS), ...Object.keys(PER)])].sort();
+  h += `<h2>Garden diary</h2>`;
+  if (exp.length) h += `<h3>Expected harvests</h3><ul>${exp.map(x => `<li><b>${esc(x.crop)}</b> from about ${nice(x.first)} to ${nice(x.end)}${x.got ? ' (picking started)' : daysSince(x.first) >= 0 ? ' <span class="warnline">ready now</span>' : ` (in ${-daysSince(x.first)} days)`}<br><span class="src">${esc(ACTS[x.from.action])} ${nice(x.from.date)}</span></li>`).join('')}</ul>`;
+  if (Object.keys(totals).length) h += `<h3>Harvested in the last 12 months</h3><ul>${Object.entries(totals).map(([k, v]) => { const [c2, u] = k.split('|'); return `<li>${esc(c2)}: ${Math.round(v * 10) / 10} ${esc(u)}</li>`; }).join('')}</ul>`;
+  h += `<form id="logForm" class="logform"><div class="row wrap">
+      <input id="logDate" type="date" value="${today()}" aria-label="Date" style="max-width:11em">
+      <select id="logAct" aria-label="What you did">${Object.entries(ACTS).map(([k2, v]) => `<option value="${k2}">${v}</option>`).join('')}</select>
+      <input id="logCrop" list="calCrops" placeholder="Crop" aria-label="Crop" required>
+    </div><div class="row wrap">
+      <input id="logQty" type="number" min="0" step="0.1" placeholder="Amount" aria-label="Amount" style="max-width:7em">
+      <select id="logUnit" aria-label="Unit" style="max-width:7em"><option>kg</option><option>g</option><option>items</option><option>bunches</option><option>m of row</option><option>plants</option></select>
+      <input id="logNote" placeholder="Note (optional)" aria-label="Note">
+      <button>Add to diary</button></div></form>
+    <datalist id="calCrops">${allNames.map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
+  const recent = diary.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 30);
+  h += recent.length ? `<ul class="list">${recent.map(e => `<li><span><b>${nice(e.date)}</b> ${esc(ACTS[e.action] || e.action)} ${esc(e.crop)}${e.qty ? `, ${esc(e.qty)} ${esc(e.unit || '')}` : ''}${e.note ? `<br><span class="src">${esc(e.note)}</span>` : ''}</span><button class="ghost" data-del="${esc(e.id)}">Delete</button></li>`).join('')}</ul>` : '<p class="note">Nothing logged yet. Log sowings and harvests here, or with the buttons in This week, and SiteFlora will predict when each crop is ready and remind you about repeat sowings.</p>';
   // add more crops
   const others = Object.keys(CROPS).concat(Object.keys(PER)).filter(n => !annNames.includes(n) && !perNames.includes(n));
   h += `<h3>Add a crop to your calendar</h3><div class="row"><select id="calAdd" aria-label="Crop to add"><option value="">Choose a crop…</option>${others.map(n => `<option>${esc(n)}</option>`).join('')}</select><button id="calAddBtn" class="ghost">Add</button></div>`;
@@ -190,6 +230,11 @@ function render(el, ctx) {
     <li>Windows come from this property's 10-year average temperatures${c.lastSpring != null ? `, typical last spring frost (${esc(dateLabel(c.lastSpring))}) and first autumn frost (${esc(dateLabel(c.firstAut))})` : ' (no air frosts on record)'}. A crop only gets a window if it can reach harvest before frost or cold.</li>
     <li>Variety, microclimate and the actual season shift these by a few weeks. Fruit months are typical for temperate New Zealand.</li></ul></details>`;
   el.innerHTML = h;
+  const addLog = e => { diary.push({id: Math.random().toString(36).slice(2, 10), ...e}); ctx.save(); render(el, ctx); };
+  el.querySelectorAll('button.log').forEach(b => b.onclick = () => addLog({date: today(), crop: b.dataset.crop, action: b.dataset.act}));
+  el.querySelector('#logForm').onsubmit = ev => { ev.preventDefault(); const v = id => el.querySelector(id).value.trim(); if (!v('#logCrop')) return;
+    addLog({date: v('#logDate') || today(), action: v('#logAct'), crop: v('#logCrop'), qty: v('#logQty'), unit: v('#logQty') ? v('#logUnit') : '', note: v('#logNote')}); };
+  el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { const i = diary.findIndex(e => e.id === b.dataset.del); if (i >= 0) diary.splice(i, 1); ctx.save(); render(el, ctx); });
   const add = el.querySelector('#calAddBtn');
   if (add) add.onclick = () => { const v = el.querySelector('#calAdd').value; if (!v) return; (p.calExtra ||= []).push(v); ctx.save(); render(el, ctx); };
   el.querySelectorAll('.chips button').forEach(b => b.onclick = () => { p.calExtra.splice(+b.dataset.i, 1); ctx.save(); render(el, ctx); });
