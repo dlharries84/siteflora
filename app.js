@@ -90,6 +90,9 @@ document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => showTab
 function showTab(t) {
   document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.t === t));
   document.querySelectorAll('.tab').forEach(d => d.hidden = d.id !== 't-' + t);
+  $('main').classList.toggle('wide', t === 'cal');
+  setTimeout(() => map.invalidateSize(), 50);
+  if (t === 'cal') renderCal();
 }
 $('#plantList').innerHTML = PLANTS.map(p => `<option value="${esc(p.n)}">`).join('');
 
@@ -667,10 +670,11 @@ let plan = null;
 function replan() {
   const p = prop();
   L_zones.clearLayers(); L_plants.clearLayers(); L_drain.clearLayers(); $('#legend').hidden = true;
-  if (!p || p.boundary.length < 3 || !p.site) { plan = null; renderSite(); renderPlan(); return; }
+  if (!p || p.boundary.length < 3 || !p.site) { plan = null; renderSite(); renderPlan(); renderCal(); return; }
   try { plan = makePlan(p); } catch (e) { console.error(e); plan = null; flash('Plan failed: ' + e.message); }
-  renderSite(); renderPlan(); drawPlan();
+  renderSite(); renderPlan(); drawPlan(); renderCal();
 }
+function renderCal() { try { window.SFCal?.render($('#calOut'), {p: prop(), plan, save}); } catch (e) { console.error('calendar', e); $('#calOut').innerHTML = '<p class="warnline">The calendar hit an error. Try Refresh data and plan.</p>'; } }
 
 function makePlan(p) {
   const s = p.site, ctx = buildCtx(p);

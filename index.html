@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <header id="top">
@@ -28,6 +28,7 @@
       <button role="tab" data-t="prop" aria-selected="true">Property</button>
       <button role="tab" data-t="site">Site data</button>
       <button role="tab" data-t="plan">Plan</button>
+      <button role="tab" data-t="cal">Calendar</button>
       <button role="tab" data-t="me">Profile</button>
     </nav>
 
@@ -89,6 +90,7 @@
     </div>
 
     <div class="tab" id="t-site" hidden><div id="siteOut"><p class="empty">Analyse a property to see its climate, soil, topography and sun.</p></div></div>
+    <div class="tab" id="t-cal" hidden><div id="calOut"><p class="empty">Analyse a property to get its planting calendar.</p></div></div>
     <div class="tab" id="t-plan" hidden><div id="planOut"><p class="empty">Your planting plan appears here after analysis.</p></div></div>
 
     <div class="tab" id="t-me" hidden>
@@ -126,7 +128,8 @@
   </section>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="plants.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<script src="plants.js?v=8"></script>
+<script src="calendar.js?v=8"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>
