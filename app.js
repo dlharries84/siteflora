@@ -1120,6 +1120,7 @@ function renderProp() {
   $('#addr').value = p ? p.address : '';
   if (p) checks($('#goals'), p.goals, replan); else $('#goals').innerHTML = '<p class="note">Create a property to set its goals.</p>';
   $('#soilTex').value = p?.soilOv?.tex || ''; $('#soilPh').value = p?.soilOv?.ph || '';
+  $('#welcome').hidden = !!(p && p.lat != null);
   $('#analyse').textContent = p?.site ? 'Refresh data and plan' : 'Analyse site and make plan';
   $('#steps').innerHTML = '';
 }
@@ -1138,5 +1139,7 @@ if (NP?.Preferences) NP.Preferences.get({key: KEY}).then(r => {
   if (Array.isArray(d.users) && (d.savedAt || 0) > (db.savedAt || 0)) { db = d; for (const u of db.users) for (const p of u.props) { p.extra ||= []; p.uzones ||= []; p.troughs ||= []; p.streams ||= []; } window.SiteFlora.db = db; renderAll(); }
 }).catch(e => console.warn('native load failed', e));
 new MutationObserver(() => { for (const td of document.querySelectorAll('.stack td:not([data-l])')) { const t = td.closest('table'); td.dataset.l = t.rows[0].cells[td.cellIndex]?.textContent || ''; } }).observe(document.body, {childList: true, subtree: true});
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !NATIVE) navigator.serviceWorker.register('sw.js').catch(e => console.warn('offline cache unavailable', e));
+window.addEventListener('offline', () => flash('You\'re offline. Saved plans still work; new analysis needs a connection.'));
 window.SiteFlora = {db, plan: () => plan, replan};
 }

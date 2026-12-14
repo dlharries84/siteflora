@@ -5,10 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>SiteFlora</title>
 <meta name="description" content="SiteFlora finds your property boundary, reads local soil, sun, slope and climate, and draws a planting plan on a map: zones, plant placement and drainage features.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1e4d2f">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
 <header id="top">
@@ -16,7 +20,7 @@
   <div class="who">
     <label for="userSel">Profile</label>
     <select id="userSel"></select>
-    <button id="userNewBtn" class="ghost">New profile</button>
+    <button id="userNewBtn" class="ghost" aria-label="New profile">+ New</button>
   </div>
 </header>
 <div id="userNew" class="bar" hidden>
@@ -26,13 +30,21 @@
   <section id="panel">
     <nav id="tabs" role="tablist">
       <button role="tab" data-t="prop" aria-selected="true">Property</button>
-      <button role="tab" data-t="site">Site data</button>
+      <button role="tab" data-t="site">Site</button>
       <button role="tab" data-t="plan">Plan</button>
       <button role="tab" data-t="cal">Calendar</button>
       <button role="tab" data-t="me">Profile</button>
     </nav>
 
     <div class="tab" id="t-prop">
+      <div id="welcome" class="welcome" hidden>
+        <h2>Plan your garden in three steps</h2>
+        <ol>
+          <li><b>Find your property.</b> Type the address below. In New Zealand the boundary is filled in for you.</li>
+          <li><b>Check what's there.</b> Adjust the boundary, and add trees, buildings, streams and your vegetable patch.</li>
+          <li><b>Analyse.</b> SiteFlora reads the climate, soil, slope and sun, draws a planting plan, and builds your sowing and harvest calendar.</li>
+        </ol>
+      </div>
       <div class="row">
         <select id="propSel" aria-label="Saved property"></select>
         <button id="propNew" class="ghost">New property</button>
@@ -128,8 +140,8 @@
   </section>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="plants.js?v=10"></script>
-<script src="calendar.js?v=10"></script>
-<script src="app.js?v=10"></script>
+<script src="plants.js?v=11"></script>
+<script src="calendar.js?v=11"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>

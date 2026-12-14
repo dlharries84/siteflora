@@ -43,7 +43,7 @@ The app ID is `nz.siteflora.app`. Change it in `capacitor.config.json`, `android
 
 ### Still to do before store submission
 
-- App icons and splash screens (`npx @capacitor/assets generate` from a 1024 px icon)
+- App icons and splash screens: done (source in `assets/`, regenerate with `npx @capacitor/assets generate`)
 - Keys or app-friendly providers for map imagery and address search (Esri imagery and public Nominatim/Overpass aren't meant for app traffic); confirm Open-Meteo's non-commercial terms cover a free app
 - A contact email in `privacy.html`, then host it (GitHub Pages serves it at /privacy.html)
 - Store listings: screenshots, description, App Privacy (Apple) and Data safety (Google) forms
