@@ -1137,5 +1137,6 @@ if (NP?.Preferences) NP.Preferences.get({key: KEY}).then(r => {
   const d = JSON.parse(r.value);
   if (Array.isArray(d.users) && (d.savedAt || 0) > (db.savedAt || 0)) { db = d; for (const u of db.users) for (const p of u.props) { p.extra ||= []; p.uzones ||= []; p.troughs ||= []; p.streams ||= []; } window.SiteFlora.db = db; renderAll(); }
 }).catch(e => console.warn('native load failed', e));
+new MutationObserver(() => { for (const td of document.querySelectorAll('.stack td:not([data-l])')) { const t = td.closest('table'); td.dataset.l = t.rows[0].cells[td.cellIndex]?.textContent || ''; } }).observe(document.body, {childList: true, subtree: true});
 window.SiteFlora = {db, plan: () => plan, replan};
 }

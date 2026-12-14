@@ -195,6 +195,26 @@ function render(el, ctx) {
   }
   h += rows.join('') + '</div>';
   if (perNames.length) h += '<p class="src">Dots mark care jobs for fruit and perennials: tap or hover for the job.</p>';
+  // ---- bed plan with rotation ----
+  const vz = ['veg', 'vegx'].map(z => plan.zoneInfo[z]).filter(z => z && z.beds && z.beds.length);
+  if (vz.length) {
+    const yr = new Date().getFullYear();
+    if (!p.rotStart) { p.rotStart = yr; ctx.save(); }
+    const FAM = ['leafy', 'fruiting', 'root', 'legume'], FAMN = {leafy: 'Leafy greens and brassicas', fruiting: 'Fruiting crops', root: 'Roots and onions', legume: 'Peas and beans'};
+    const off = yr - p.rotStart;
+    const famOf = n => (window.PLANTS.find(x => x.n === n) || {}).fam;
+    // warm half of the year (Oct–Mar in the south, Apr–Sep in the north) vs cool half, by week ranges
+    const warmW = w => { const m = Math.floor(w * 12 / WK) + 1; return south ? (m >= 10 || m <= 3) : (m >= 4 && m <= 9); };
+    const seasonCrops = (fam, warm) => Object.keys(CROPS).filter(n => famOf(n) === fam).filter(n => { const wd = windows(CROPS[n], c); return wd.plant.some((ok, w) => ok && warmW(w) === warm); });
+    const rows = [];
+    vz.forEach(z => z.beds.forEach((b, i) => {
+      const f0 = FAM[(FAM.indexOf(b.fam) + off) % 4], f1 = FAM[(FAM.indexOf(b.fam) + off + 1) % 4];
+      const su = seasonCrops(f0, true), wi = seasonCrops(f0, false);
+      rows.push(`<tr><td>${esc(z.z === 'vegx' ? 'Existing patch' : 'New beds')} ${i + 1}</td><td><b>${esc(FAMN[f0])}</b></td><td>${esc(su.join(', ') || 'Green manure (mustard, phacelia or lupin)')}</td><td>${esc(wi.join(', ') || (f0 === 'legume' ? 'Broad beans' : 'Green manure (oats, lupin or broad beans)'))}</td><td class="src">${esc(FAMN[f1])}</td></tr>`);
+    }));
+    h += `<h2>Bed plan for ${yr}</h2><p class="src">Each bed grows one crop family this year and moves on to the next family next year, so pests and diseases don't build up.</p>
+      <div class="scroll"><table class="beds stack"><thead><tr><th>Bed</th><th>This year</th><th>Warm season</th><th>Cool season</th><th>Next year</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+  }
   // ---- diary ----
   const exp = [];
   for (const e of diary) {
