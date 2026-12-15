@@ -600,10 +600,15 @@ function matches(term, p) {
   return hay.includes(t) || (tt.length > 2 && hay.includes(tt));
 }
 
+// country -> native-plant regions used in the plant library
+const REGIONS = {NZ: ['NZ'], AU: ['AU'], US: ['US'], CA: ['US'], GB: ['EU'], IE: ['EU'], FR: ['EU', 'MED'], DE: ['EU'], NL: ['EU'], BE: ['EU'], LU: ['EU'], DK: ['EU'], SE: ['EU'], NO: ['EU'], FI: ['EU'], PL: ['EU'], CZ: ['EU'], SK: ['EU'], AT: ['EU'], CH: ['EU'], HU: ['EU'], SI: ['EU', 'MED'], ES: ['MED'], PT: ['MED'], IT: ['MED', 'EU'], GR: ['MED'], HR: ['MED'], CY: ['MED'], MT: ['MED'], TR: ['MED'], MA: ['MED'], IL: ['MED']};
+const regList = v => (v || '').split(',').filter(Boolean);
+const isNative = (pl, ctx) => regList(pl.nat).some(r => ctx.reg.includes(r));
+const isWeed = (pl, ctx) => regList(pl.inv).some(r => ctx.reg.includes(r) || r === ctx.cc);
 function buildCtx(p) {
   const u = user(), s = p.site || {}, c = s.climate;
   return {
-    zone: c ? c.zone : null, zoneNum: c ? c.zoneNum : null, cc: (p.cc || '').toUpperCase(),
+    zone: c ? c.zone : null, zoneNum: c ? c.zoneNum : null, cc: (p.cc || '').toUpperCase(), reg: REGIONS[(p.cc || '').toUpperCase()] || [],
     g: p.goals, likes: u.likes, dislikes: u.dislikes,
     ph: soilOf(p)?.phh2o ?? null, drain: drainClass(soilOf(p)).k, rain: c?.rain ?? null, warm: c?.warmMonths ?? 4,
   };
@@ -629,7 +634,11 @@ function scorePlant(pl, ctx, zt, sunL) {
   if (g.prod) sc += 3 * pl.p;
   if (g.orn) sc += 2 * pl.o;
   if (g.low) { sc += (3 - pl.m) * 1.5; if (pl.m === 3) sc -= 3; if (pl.m === 1) why.push('low upkeep'); }
-  if (g.nat && pl.nat && pl.nat === ctx.cc) { sc += 4; why.push('native'); }
+  if (isWeed(pl, ctx)) { if (g.nat) return null; sc -= 6; warn.push('Can spread into the wild here: check your local pest-plant list before planting'); }
+  if (g.nat) {
+    if (isNative(pl, ctx)) { sc += 6; why.push('native here'); }
+    else if (pl.nat) sc -= 3; // native somewhere else
+  }
   if (g.pol && pl.pol) { sc += 2; why.push('feeds pollinators'); }
   if (ctx.rain != null) {
     if (ctx.rain < 700) { sc += pl.dr * 2 - (pl.w === 3 ? 2 : 0); if (pl.dr) why.push('drought tolerant'); }
@@ -1077,12 +1086,15 @@ function renderPlan() {
   // sustainability
   const harvest = c && plan.roof ? plan.roof * c.rain * .8 : 0;
   const tank = clamp(Math.round(plan.planted * 25 * 3 / 500) * 500, 1000, 10000);
-  const nats = Object.values(plan.zoneInfo).flatMap(z => z.picks || []).filter(s => s.pl.nat && s.pl.nat === (p.cc || '').toUpperCase());
+  const nats = Object.values(plan.zoneInfo).flatMap(z => z.picks || []).filter(s => isNative(s.pl, plan.ctx));
   const allP = Object.values(plan.zoneInfo).flatMap(z => z.picks || []);
   const sus = [];
   if (harvest) sus.push(`Your roofs could collect about ${fmt(harvest / 1000)} m³ (${fmt(harvest)} L) of rain a year. A tank of about ${fmt(tank)} L covers three dry weeks for the planted area.`);
   sus.push(`Mulch: about ${r1(plan.planted * .075)} m³ covers the ${fmt(plan.planted)} m² of planted area 75 mm deep. It cuts watering and weeding.`);
-  if (allP.length) sus.push(`${Math.round(nats.length / allP.length * 100)}% of the chosen species are native here${nats.length ? ', which supports local insects and birds' : ''}.`);
+  if (allP.length && plan.ctx.reg.length) sus.push(`${Math.round(nats.length / allP.length * 100)}% of the chosen species are native here${nats.length ? ', which supports local insects and birds' : ''}.`);
+  else if (allP.length) sus.push(`SiteFlora doesn't have a list of native plants for ${plan.ctx.cc || 'this country'} yet, so "Prefer native plants" can't favour local species here. Your local garden centre or council can suggest natives.`);
+  const weeds = allP.filter(s => isWeed(s.pl, plan.ctx));
+  if (weeds.length) sus.push(`${[...new Set(weeds.map(s => s.pl.n))].join(', ')} can spread into the wild in this region. Check your local pest-plant list, or turn on "Prefer native plants" to leave them out.`);
   sus.push('Set aside a corner near the vegetable beds for compost bins and feed the garden with what you prune.');
   h += `<h3>Sustainable design</h3><ul>${sus.map(x => `<li>${x}</li>`).join('')}</ul>`;
   // timing and this week

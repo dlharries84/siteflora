@@ -1,6 +1,6 @@
 // Offline shell for the web version. Data requests (weather, soil, maps) always go to the network.
-const V = 'siteflora-v11';
-const SHELL = ['./', 'index.html', 'style.css?v=11', 'app.js?v=11', 'plants.js?v=11', 'calendar.js?v=11', 'privacy.html', 'manifest.webmanifest', 'icons/icon-192.png',
+const V = 'siteflora-v12';
+const SHELL = ['./', 'index.html', 'style.css?v=12', 'app.js?v=12', 'plants.js?v=12', 'calendar.js?v=12', 'privacy.html', 'manifest.webmanifest', 'icons/icon-192.png',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css', 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
