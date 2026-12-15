@@ -31,7 +31,7 @@ const GOALS = [
 let db;
 try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) { db = null; }
 if (!db || !Array.isArray(db.users)) db = {users: [], cur: null};
-const newUser = name => ({id: uid(), name, defaults: {prod: true, orn: false, low: true, nat: true, pol: true}, likes: [], dislikes: [], props: [], curProp: null});
+const newUser = name => ({id: uid(), name, defaults: {prod: true, orn: false, low: true, nat: true, pol: true, scale: 'kitchen'}, likes: [], dislikes: [], props: [], curProp: null});
 if (!db.users.length) { const u = newUser('My profile'); db.users.push(u); db.cur = u.id; }
 for (const u of db.users) for (const p of u.props) { p.extra ||= []; p.uzones ||= []; p.troughs ||= []; p.streams ||= []; }
 const rings = p => [p.boundary, ...(p.extra || []).map(e => e.pts)].filter(r => r && r.length >= 3);
@@ -81,6 +81,8 @@ function segD(px, py, [ax, ay], [bx, by]) {
   return Math.hypot(px - ax - t * dx, py - ay - t * dy);
 }
 const edgeD = (x, y, poly) => { let m = Infinity; for (let i = 0; i < poly.length; i++) m = Math.min(m, segD(x, y, poly[i], poly[(i + 1) % poly.length])); return m; };
+const propArea = p => { const r = rings(p); if (!r.length) return 0; const pr = projFor(r[0][0][0], r[0][0][1]); return r.reduce((t, ring) => t + area(ring.map(([la, lo]) => pr.f(la, lo))), 0); };
+const MARKET_MIN = 2000; // m²: below this a market garden doesn't fit alongside a house garden
 const area = poly => Math.abs(poly.reduce((s, p, i) => { const q = poly[(i + 1) % poly.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
 const centroid = pts => [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length];
 const bbox = pts => pts.reduce((b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)], [Infinity, Infinity, -Infinity, -Infinity]);
@@ -107,9 +109,21 @@ $('#userNewForm').onsubmit = e => {
   const u = newUser(n); db.users.push(u); db.cur = u.id; save(); $('#userNew').hidden = true; $('#userNewName').value = ''; renderAll(); showTab('me');
 };
 
+// goals in priority order: the ones higher up count for more when plants are scored
+const goalOrder = g => { const o = (g.order || []).filter(k => GOALS.some(x => x[0] === k)); return o.concat(GOALS.map(x => x[0]).filter(k => !o.includes(k))); };
+const RANK_W = [2.2, 1.4, 1, .7, .5];
+const goalW = g => { const w = {}; goalOrder(g).filter(k => g[k]).forEach((k, i) => w[k] = RANK_W[i] ?? .5); return w; };
 function checks(el, goals, onch) {
-  el.innerHTML = GOALS.map(([k, l]) => `<label><input type="checkbox" id="${el.id}-${k}" data-k="${k}"${goals[k] ? ' checked' : ''}>${l}</label>`).join('');
-  el.querySelectorAll('input').forEach(i => i.onchange = () => { goals[i.dataset.k] = i.checked; save(); onch && onch(); });
+  const ord = goalOrder(goals), lab = Object.fromEntries(GOALS), on = ord.filter(k => goals[k]);
+  el.innerHTML = ord.map((k, i) => `<div class="goal"><label><input type="checkbox" id="${el.id}-${k}" data-k="${k}"${goals[k] ? ' checked' : ''}>${goals[k] ? `<b class="rank">${on.indexOf(k) + 1}</b>` : ''}${lab[k]}</label>
+    <span class="mv"><button type="button" data-up="${i}" aria-label="Move ${esc(lab[k])} up"${i ? '' : ' disabled'}>▲</button><button type="button" data-down="${i}" aria-label="Move ${esc(lab[k])} down"${i < ord.length - 1 ? '' : ' disabled'}>▼</button></span></div>`).join('')
+    + '<p class="src">Ticked goals are ranked: number 1 counts most when choosing plants. Use the arrows to reorder.</p>';
+  const done = () => { save(); checks(el, goals, onch); onch && onch(); };
+  el.querySelectorAll('input').forEach(i => i.onchange = () => { goals[i.dataset.k] = i.checked; done(); });
+  el.querySelectorAll('[data-up],[data-down]').forEach(b => b.onclick = () => {
+    const i = +(b.dataset.up ?? b.dataset.down), j = b.dataset.up != null ? i - 1 : i + 1, o = ord.slice();
+    [o[i], o[j]] = [o[j], o[i]]; goals.order = o; done();
+  });
 }
 function chips(el, arr) {
   el.innerHTML = arr.length ? arr.map((t, i) => `<span>${esc(t)}<button data-i="${i}" aria-label="Remove ${esc(t)}">×</button></span>`).join('') : '<p class="note">None yet.</p>';
@@ -582,7 +596,7 @@ function sunPositions(lat, decl) {
 
 /* ---------- plan engine ---------- */
 const ZONES = {
-  veg: ['Vegetable beds', '#e8a33d'], herb: ['Kitchen herbs', '#b48cd6'], orchard: ['Fruit trees and berries', '#d9534f'],
+  veg: ['Vegetable beds', '#e8a33d'], market: ['Market garden', '#d9822b'], herb: ['Kitchen herbs', '#b48cd6'], orchard: ['Fruit trees and berries', '#d9534f'],
   sunbed: ['Sunny beds', '#f4d35e'], partbed: ['Part-shade beds', '#8cc084'], shadebed: ['Shade garden', '#3f7f6a'],
   border: ['Boundary screen planting', '#2e6b3e'], rain: ['Rain garden', '#3a8fd6'], open: ['Open lawn or patio', '#d6ecbf'],
   keep: ['Under existing trees', '#5f7a3a'], path: ['Gravel drip strip', '#a8a29e'],
@@ -625,21 +639,22 @@ function scorePlant(pl, ctx, zt, sunL) {
   if (pl.warm && ctx.warm < 3) return null;
   if (!pl.sun.includes(sunL)) return null;
   if (zt === 'rain' || zt === 'riparian' || zt === 'streamside') { if (!pl.wet) return null; sc += pl.wet * 2; why.push(pl.wet === 2 ? 'likes wet ground' : 'copes with wet spells'); }
-  else if ((ctx.drain === 'slow') && pl.w === 1 && !pl.wet && !['veg', 'herb'].includes(zt)) { sc -= 2; warn.push('Dislikes heavy wet soil: plant on a mound or add grit'); }
+  else if ((ctx.drain === 'slow') && pl.w === 1 && !pl.wet && !['veg', 'herb', 'market'].includes(zt)) { sc -= 2; warn.push('Dislikes heavy wet soil: plant on a mound or add grit'); }
   if (ctx.ph != null && pl.ph) {
     if (ctx.ph < pl.ph[0] - .5 || ctx.ph > pl.ph[1] + .5) { sc -= 3; warn.push(`Prefers pH ${pl.ph[0]}–${pl.ph[1]} (site about ${r1(ctx.ph)})`); }
     else sc += 1;
   }
-  const g = ctx.g;
-  if (g.prod) sc += 3 * pl.p;
-  if (g.orn) sc += 2 * pl.o;
-  if (g.low) { sc += (3 - pl.m) * 1.5; if (pl.m === 3) sc -= 3; if (pl.m === 1) why.push('low upkeep'); }
+  const g = ctx.g, gw = goalW(g);
+  if (g.prod) sc += 5 * pl.p * gw.prod;
+  if (zt === 'market') { sc += 2 * (pl.mv || 0); if (pl.mv >= 2) why.push('sells well'); }
+  if (g.orn) sc += 2 * pl.o * gw.orn;
+  if (g.low) { sc += ((3 - pl.m) * 1.5 - (pl.m === 3 ? 3 : 0)) * gw.low; if (pl.m === 1) why.push('low upkeep'); }
   if (isWeed(pl, ctx)) { if (g.nat) return null; sc -= 6; warn.push('Can spread into the wild here: check your local pest-plant list before planting'); }
   if (g.nat) {
-    if (isNative(pl, ctx)) { sc += 6; why.push('native here'); }
-    else if (pl.nat) sc -= 3; // native somewhere else
+    if (isNative(pl, ctx)) { sc += 6 * gw.nat; why.push('native here'); }
+    else if (pl.nat) sc -= 3 * gw.nat; // native somewhere else
   }
-  if (g.pol && pl.pol) { sc += 2; why.push('feeds pollinators'); }
+  if (g.pol && pl.pol) { sc += 2 * gw.pol; why.push('feeds pollinators'); }
   if (ctx.rain != null) {
     if (ctx.rain < 700) { sc += pl.dr * 2 - (pl.w === 3 ? 2 : 0); if (pl.dr) why.push('drought tolerant'); }
     if (ctx.rain > 1400 && pl.wet) sc += 1;
@@ -648,10 +663,10 @@ function scorePlant(pl, ctx, zt, sunL) {
   if (pl.warn) warn.push(pl.warn);
   return {pl, sc, why, warn};
 }
-const UZ_TYPES = {vegx: 'Existing vegetable patch', veg: 'New vegetable beds', herb: 'Kitchen herbs', orchard: 'Fruit trees and berries', sunbed: 'Sunny beds', partbed: 'Part-shade beds', shadebed: 'Shade garden', border: 'Boundary screen planting', shelter: 'Shelterbelt', rain: 'Rain garden', riparian: 'Wetland and gully planting', paddock: 'Paddock or pasture', open: 'Open lawn or patio', asis: 'Leave as it is'};
+const UZ_TYPES = {vegx: 'Existing vegetable patch', veg: 'New vegetable beds', market: 'Market garden', herb: 'Kitchen herbs', orchard: 'Fruit trees and berries', sunbed: 'Sunny beds', partbed: 'Part-shade beds', shadebed: 'Shade garden', border: 'Boundary screen planting', shelter: 'Shelterbelt', rain: 'Rain garden', riparian: 'Wetland and gully planting', paddock: 'Paddock or pasture', open: 'Open lawn or patio', asis: 'Leave as it is'};
 const NOPLANT = ['open', 'path', 'paddock', 'trough', 'asis', 'channel'];
 const ZKINDS = {
-  herb: ['herb'], veg: ['veg'], orchard: ['fruit', 'berry'],
+  herb: ['herb'], veg: ['veg'], market: ['veg'], orchard: ['fruit', 'berry'],
   sunbed: ['perennial', 'shrub', 'grass', 'ground', 'herb', 'berry'], partbed: ['perennial', 'shrub', 'fern', 'ground', 'grass', 'berry'],
   shadebed: ['fern', 'perennial', 'shrub', 'ground', 'grass'], border: ['hedge', 'shrub', 'tree', 'climber'],
   rain: ['perennial', 'grass', 'shrub', 'tree', 'fern'], keep: ['fern', 'ground', 'perennial'],
@@ -664,7 +679,7 @@ function pickPlants(zt, sunL, n, ctx, big, extraFilter) {
   if (zt === 'herb') c = PLANTS.filter(pl => pl.k === 'herb' || pl.fam === 'perennial');
   if (zt === 'shelter') c = c.filter(pl => pl.h >= 2.5);
   if (!big) c = c.filter(pl => pl.h <= 8);
-  if (!['veg', 'herb'].includes(zt)) c = c.filter(pl => pl.sp >= .4 || pl.k === 'ground');
+  if (!['veg', 'herb', 'market'].includes(zt)) c = c.filter(pl => pl.sp >= .4 || pl.k === 'ground');
   const sc = c.map(pl => scorePlant(pl, ctx, zt, sunL)).filter(Boolean).sort((a, b) => b.sc - a.sc || a.pl.n.localeCompare(b.pl.n));
   const out = [], kinds = {};
   while (out.length < n && sc.length) {
@@ -677,7 +692,7 @@ function pickPlants(zt, sunL, n, ctx, big, extraFilter) {
 
 let plan = null;
 function replan() {
-  const p = prop();
+  const p = prop(); scaleRow(p);
   L_zones.clearLayers(); L_plants.clearLayers(); L_drain.clearLayers(); $('#legend').hidden = true;
   if (!p || p.boundary.length < 3 || !p.site) { plan = null; renderSite(); renderPlan(); renderCal(); return; }
   try { plan = makePlan(p); } catch (e) { console.error(e); plan = null; flash('Plan failed: ' + e.message); }
@@ -796,6 +811,17 @@ function makePlan(p) {
     }
     return got;
   };
+  // like grow, but over fine and coarse cells together (for a market garden out on a big block)
+  const growAny = (seed, ok, maxA, z) => {
+    if (!seed) return 0; const q = [seed]; let got = 0; const seen = new Set([seed]);
+    while (q.length && got < maxA) {
+      const c = q.shift(); if (c.zone || !ok(c)) continue;
+      c.zone = z; got += c.a;
+      for (const m of cells) if (!seen.has(m) && !m.zone) { const g = (c.s + m.s) / 2 + .01, dx = Math.abs(m.x - c.x), dy = Math.abs(m.y - c.y); if (dx <= g && dy <= g && Math.min(dx, dy) < g - Math.min(c.s, m.s) / 2) { seen.add(m); q.push(m); } }
+      q.sort((u, v) => Math.hypot(u.x - seed.x, u.y - seed.y) - Math.hypot(v.x - seed.x, v.y - seed.y)); // keep the block compact
+    }
+    return got;
+  };
   const free = () => cells.filter(c => !c.zone);
   // fixed zones
   const roof = blds.filter(b => inside(...centroid(b.pts))).reduce((t, b) => t + area(b.pts), 0);
@@ -811,6 +837,17 @@ function makePlan(p) {
   // large properties: garden near the house, the rest stays productive land
   const large = A > 5000;
   let riparianNote = '';
+  // market garden: a block of beds on the best sunny, free-draining ground, before paddocks take the rest
+  const gm = p.goals, market = gm.prod && gm.scale === 'market' && A >= MARKET_MIN && !userHas('market');
+  let marketA = 0;
+  if (market) {
+    const target = clamp(A * (large ? .08 : .25), 300, 4000);
+    const okM = c => c.sl === 'F' && c.wet < .65 && c.edge >= 2 && c.bd >= 4 && !c.tree;
+    const cand = free().filter(c => okM(c) && c.edge >= 4).sort((u, v) => (v.sun - u.sun) || (u.wet - v.wet) || (u.bd - v.bd));
+    // prefer ground within easy reach of the buildings (water, tools, washing station)
+    const seed = cand.find(c => c.bd > 8 && c.bd < 60) || cand[0];
+    marketA = growAny(seed, okM, target, 'market');
+  }
   if (large) {
     // wettest low ground, capped at 10% of the property
     if (fall >= 1) { let got = 0; for (const c of free().filter(c => c.bd > homeR && c.wet >= .8).sort((a, b) => a.e - b.e)) { if (got > A * .1) break; c.zone = 'riparian'; got += c.a; riparianNote = 1; } }
@@ -838,7 +875,9 @@ function makePlan(p) {
     grow(herbSeed, c => c.sl !== 'S' && c.bd < 5, clamp(Ag * .03, 3, 10), 'herb');
   }
   if (g.prod) {
-    const sf = sunFree(), vegMax = userHas('veg') || userHas('vegx') ? 0 : clamp(Ag * (g.low ? .07 : .14), 6, g.low ? 24 : 60);
+    // kitchen garden: enough beds to keep a household in seasonal vegetables (about 20 m² for low upkeep, 40 m² otherwise)
+    const kTarget = g.low ? 20 : 40;
+    const sf = sunFree(), vegMax = userHas('veg') || userHas('vegx') || marketA ? 0 : clamp(Math.min(kTarget, Ag * .15), 6, kTarget);
     const vegSeed = sf.filter(c => c.bd < 15).sort((a, b) => b.sun - a.sun || a.bd - b.bd)[0] || sf[0];
     grow(vegSeed, c => c.sl === 'F' && c.edge >= 1, vegMax, 'veg');
     const of = sunFree().concat(free().filter(c => c.sl === 'P' && c.sun > 4.5)).filter(c => c.edge >= 1.5 && c.bd >= 3).sort((a, b) => b.bd - a.bd);
@@ -852,7 +891,7 @@ function makePlan(p) {
   if (large) free().forEach(c => { if (c.bd > 15) c.zone = 'open'; }); // keep beds close to the house on big properties
   free().forEach(c => c.zone = c.sl === 'F' ? 'sunbed' : c.sl === 'P' ? 'partbed' : 'shadebed');
   // fold slivers of special zones (too small to build) back into ordinary beds
-  for (const zz of ['veg', 'herb', 'orchard', 'rain', 'open']) {
+  for (const zz of ['veg', 'herb', 'orchard', 'rain', 'open', 'market']) {
     const zc = cells.filter(c => c.zone === zz);
     if (zc.length && sumA(zc) < 4 && !zc.some(c => c.uz)) zc.forEach(c => c.zone = c.sl === 'F' ? 'sunbed' : c.sl === 'P' ? 'partbed' : 'shadebed');
   }
@@ -869,7 +908,7 @@ function makePlan(p) {
     z.sunAvg = z.cells.reduce((t, c) => t + c.sun, 0) / z.cells.length;
     if (NOPLANT.includes(z.z)) continue;
     const order = z.cells.slice().sort((a, b) => Math.round(a.y / cs) - Math.round(b.y / cs) || (Math.round(a.y / cs) % 2 ? b.x - a.x : a.x - b.x));
-    if (z.z === 'veg' || z.z === 'vegx') {
+    if (z.z === 'veg' || z.z === 'vegx' || z.z === 'market') {
       const fam = ['leafy', 'fruiting', 'root', 'legume'];
       const axisX = (bbox(z.cells.map(c => [c.x, c.y]))[2] - bbox(z.cells.map(c => [c.x, c.y]))[0]) >= (bbox(z.cells.map(c => [c.x, c.y]))[3] - bbox(z.cells.map(c => [c.x, c.y]))[1]);
       const srt = z.cells.slice().sort((a, b) => axisX ? a.x - b.x : a.y - b.y);
@@ -877,7 +916,7 @@ function makePlan(p) {
       z.beds = [];
       for (let k = 0; k < nb4; k++) {
         const part = srt.slice(Math.floor(k * srt.length / nb4), Math.floor((k + 1) * srt.length / nb4));
-        const crops = pickPlants('veg', 'F', 3, ctx, big, pl => pl.fam === fam[k]);
+        const crops = pickPlants(z.z === 'market' ? 'market' : 'veg', 'F', z.z === 'market' ? 4 : 3, ctx, big, pl => pl.fam === fam[k]);
         z.beds.push({fam: fam[k], crops, area: sumA(part)});
         part.forEach((c, i) => { const cr = crops[i % Math.max(1, crops.length)]; if (cr) placed.push({c, s: cr, z: z.z, patch: Math.max(1, Math.round(c.a / (cr.pl.sp ** 2)))}); });
       }
@@ -932,7 +971,7 @@ function makePlan(p) {
     if (best) drains.push({t: 'pipe', a: best.v, b: [rx, ry], d: best.d});
   }
   const planted = Object.values(zoneInfo).filter(z => !NOPLANT.includes(z.z)).reduce((t, z) => t + z.area, 0);
-  return {streamCount: strs.length, streamOwn: (p.streams || []).length, large, homeR, CS, pr, poly, cs, cells, zoneInfo, placed, drains, A, roof, fall, slope, downDeg, south, rainA, rainNote, planted, ctx,
+  return {marketA, streamCount: strs.length, streamOwn: (p.streams || []).length, large, homeR, CS, pr, poly, cs, cells, zoneInfo, placed, drains, A, roof, fall, slope, downDeg, south, rainA, rainNote, planted, ctx,
     sunAvg: cells.reduce((t, c) => t + c.sun, 0) / cells.length, sunWAvg: cells.reduce((t, c) => t + c.sunW, 0) / cells.length,
     fullShare: cells.filter(c => c.sl === 'F').length / cells.length, bldCount: blds.length, bldAssumed: blds.filter(b => b.hs === 'assumed').length, treeCount: trees.length};
 }
@@ -1041,13 +1080,14 @@ function renderPlan() {
   if (!plan) { el.innerHTML = '<p class="empty">Your planting plan appears here after analysis.</p>'; return; }
   const c = p.site.climate, so = soilOf(p), f = p.site.fc, g = p.goals, dc = drainClass(so);
   const zs = Object.values(plan.zoneInfo).sort((a, b) => b.area - a.area);
-  const goalTxt = GOALS.filter(([k]) => g[k]).map(([, l]) => l.toLowerCase()).join(', ') || 'no goals set';
+  const goalTxt = goalOrder(g).filter(k => g[k]).map(k => Object.fromEntries(GOALS)[k].toLowerCase()).join(', then ') || 'no goals set';
   let h = `<h2>${zs.length} zones across ${fmt(plan.A)} m²</h2><p class="note">Planned for ${esc(goalTxt)}${c ? ', hardiness zone ' + c.zone + c.zsub : ''}. Tap a plant on the map for details.</p>`;
   if (p.bsrc === 'draft') h += `<p class="warnline">The boundary is still a draft box, so zone positions are illustrative. Fix the boundary on the Property tab first.</p>`;
   h += zs.map(z => `<div class="row" style="gap:6px;font-size:14px"><span style="width:9.5em">${esc(ZONES[z.z][0])}</span><div style="flex:1;background:var(--soft);border-radius:4px;height:12px"><div style="width:${z.area / zs[0].area * 100}%;background:${ZONES[z.z][1]};height:12px;border-radius:4px"></div></div><span style="width:4em;text-align:right">${Math.round(z.area)} m²</span></div>`).join('');
   const sunTxt = {F: 'full sun', P: 'part shade', S: 'shade'};
   const zDesc = {
-    veg: 'The sunniest open ground near the house, split into four rotation beds. Move each family one bed along every year to break pest and disease cycles.' + (dc.k === 'slow' ? ' Build raised beds 30 cm or more deep: the soil here drains slowly.' : ''),
+    veg: 'A kitchen garden on the sunniest open ground near the house, sized to keep a household in seasonal vegetables all year. It is split into four rotation beds. Move each family one bed along every year to break pest and disease cycles.' + (dc.k === 'slow' ? ' Build raised beds 30 cm or more deep: the soil here drains slowly.' : ''),
+    market: 'Your market garden: the sunniest, best-drained open ground within reach of the buildings, laid out as standard 75 cm beds with 45 cm paths. It is split into four rotation blocks, one per crop family. Move each family one block along every year.' + (dc.k === 'slow' ? ' The soil drains slowly: form the beds into raised ridges 20–30 cm high before the first planting.' : ''),
     herb: 'Close to the kitchen door for picking while you cook.',
     orchard: 'Sunny ground away from the house, so roots stay clear of foundations and drains.',
     sunbed: 'Main planting beds in full sun.', partbed: 'Beds with 3 to 6 hours of direct sun.', shadebed: 'Less than 3 hours of sun: foliage plants and ferns.',
@@ -1071,6 +1111,18 @@ function renderPlan() {
       : picks.map(s => `<li><b>${esc(s.pl.n)}</b> <i class="src">${esc(s.pl.s)}</i>${s.count ? ` × ${s.count}` : ''}<br><span class="src">${esc(KNAME[s.pl.k])}${s.why.length ? ', ' + esc(s.why.join(', ')) : ''}</span>${s.warn.length ? `<br><span class="warnline">${esc(s.warn.join('. '))}</span>` : ''}</li>`).join('');
     return `<div class="zone"><h4><i style="background:${ZONES[z.z][1]}"></i>${esc(ZONES[z.z][0])}</h4><p class="src">${Math.round(z.area)} m², mostly ${sunTxt[z.sunL]} (${r1(z.sunAvg)} h at the equinox)</p><p>${zDesc[z.z]}</p>${list ? '<ul>' + list + '</ul>' : ''}${!NOPLANT.includes(z.z) && !picks.length ? '<p class="warnline">No plant in the library fits every condition here with your dislikes. Try removing a dislike.</p>' : ''}</div>`;
   }).join('');
+  const mz = plan.zoneInfo.market;
+  if (mz) {
+    const beds = Math.max(1, Math.floor(mz.area / (1.2 * 10)));
+    const water = Math.round(mz.area * .6 * 25 / 1000); // 25 mm a week over the bed area, m³
+    h += `<h2>Market garden</h2><ul>
+      <li>About ${fmt(mz.area)} m², or roughly ${beds > 40 ? Math.round(beds / 3) + ' beds of 75 cm × 30 m' : beds + ' beds of 75 cm × 10 m'} with 45 cm paths. Keep every bed the same size so covers, drip lines and seed amounts all fit any bed.</li>
+      <li>Grow quick, high-value crops (salad greens, radish, spring onions) in short successions every 2–3 weeks, so something is ready to sell each week. Leave longer crops such as garlic and tomatoes to fill the gaps.</li>
+      <li>Water: in summer the beds need about ${fmt(water)} m³ (${fmt(water * 1000)} L) a week. Run drip lines or soaker hoses on a timer from a reliable supply.</li>
+      <li>Set up a shaded washing and packing area near water and the road, with a cool place to store picked produce.</li>
+      <li>Before you sell, check your local food safety and registration rules for selling fresh produce, and whether your council allows roadside stalls.</li>
+    </ul>`;
+  }
   // drainage
   const dr = [];
   if (plan.rainA) dr.push(`A rain garden of about ${Math.round(plan.rainA)} m², ${esc(plan.rainNote)}. Keep it at least 3 m from buildings and check where underground services run before digging.`);
@@ -1126,11 +1178,22 @@ function flash(t) {
   const h = $('#hint'); if (mode) return;
   h.innerHTML = '<span>' + esc(t) + '</span>'; h.hidden = false; clearTimeout(flashT); flashT = setTimeout(() => { if (!mode) h.hidden = true; }, 3500);
 }
+function scaleRow(p) {
+  const el = $('#scaleRow'); el.hidden = !(p && p.goals.prod); if (el.hidden) return;
+  const A = propArea(p), canMarket = !A || A >= MARKET_MIN;
+  if (!canMarket && p.goals.scale === 'market') p.goals.scale = 'kitchen';
+  $('#gScale').value = p.goals.scale || 'kitchen';
+  $('#gScale').querySelector('[value=market]').disabled = !canMarket;
+  $('#scaleNote').textContent = (p.goals.scale === 'market' ? 'A larger block of standard 75 cm beds on the best sunny, free-draining ground, planned for growing to sell, with succession sowing.'
+    : 'Sized to keep a household in seasonal vegetables all year, close to the house.') + (canMarket ? '' : ` A market garden needs about ${fmt(MARKET_MIN)} m² or more; this property is about ${fmt(A)} m².`);
+}
+$('#gScale').onchange = e => { const p = prop(); if (!p) return; p.goals.scale = e.target.value; save(); scaleRow(p); replan(); };
 function renderProp() {
   const p = prop();
   $('#propName').value = p ? p.name : '';
   $('#addr').value = p ? p.address : '';
-  if (p) checks($('#goals'), p.goals, replan); else $('#goals').innerHTML = '<p class="note">Create a property to set its goals.</p>';
+  if (p) checks($('#goals'), p.goals, () => { scaleRow(p); replan(); }); else $('#goals').innerHTML = '<p class="note">Create a property to set its goals.</p>';
+  scaleRow(p);
   $('#soilTex').value = p?.soilOv?.tex || ''; $('#soilPh').value = p?.soilOv?.ph || '';
   $('#welcome').hidden = !!(p && p.lat != null);
   $('#analyse').textContent = p?.site ? 'Refresh data and plan' : 'Analyse site and make plan';

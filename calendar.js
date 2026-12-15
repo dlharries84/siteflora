@@ -16,6 +16,10 @@ const CROPS = {
   'Climbing beans': {t: [15, 27], soil: 16, tender: 1, mat: 60, hv: 6, succ: 4},
   'Peas': {t: [8, 17], soil: 7, mat: 65, hv: 4, succ: 3},
   'Broad beans': {t: [5, 15], soil: 5, mat: 120, hv: 5},
+  'Salad greens': {t: [7, 22], soil: 5, mat: 30, hv: 3, succ: 2},
+  'Radish': {t: [6, 22], soil: 5, mat: 28, hv: 2, succ: 2},
+  'Spring onion': {t: [8, 24], soil: 8, mat: 70, hv: 4, succ: 4},
+  'Cucumber': {t: [17, 28], soil: 18, tender: 1, mat: 55, hv: 8, ind: 3, succ: 6},
   'Lettuce': {t: [8, 21], soil: 7, mat: 50, hv: 3, ind: 3, succ: 3},
   'Silverbeet': {t: [8, 24], soil: 8, mat: 55, hv: 20},
   'Kale': {t: [6, 21], soil: 7, mat: 60, hv: 16, ind: 4},
@@ -196,7 +200,7 @@ function render(el, ctx) {
   h += rows.join('') + '</div>';
   if (perNames.length) h += '<p class="src">Dots mark care jobs for fruit and perennials: tap or hover for the job.</p>';
   // ---- bed plan with rotation ----
-  const vz = ['veg', 'vegx'].map(z => plan.zoneInfo[z]).filter(z => z && z.beds && z.beds.length);
+  const vz = ['veg', 'vegx', 'market'].map(z => plan.zoneInfo[z]).filter(z => z && z.beds && z.beds.length);
   if (vz.length) {
     const yr = new Date().getFullYear();
     if (!p.rotStart) { p.rotStart = yr; ctx.save(); }
@@ -210,7 +214,7 @@ function render(el, ctx) {
     vz.forEach(z => z.beds.forEach((b, i) => {
       const f0 = FAM[(FAM.indexOf(b.fam) + off) % 4], f1 = FAM[(FAM.indexOf(b.fam) + off + 1) % 4];
       const su = seasonCrops(f0, true), wi = seasonCrops(f0, false);
-      rows.push(`<tr><td>${esc(z.z === 'vegx' ? 'Existing patch' : 'New beds')} ${i + 1}</td><td><b>${esc(FAMN[f0])}</b></td><td>${esc(su.join(', ') || 'Green manure (mustard, phacelia or lupin)')}</td><td>${esc(wi.join(', ') || (f0 === 'legume' ? 'Broad beans' : 'Green manure (oats, lupin or broad beans)'))}</td><td class="src">${esc(FAMN[f1])}</td></tr>`);
+      rows.push(`<tr><td>${esc(z.z === 'vegx' ? 'Existing patch' : z.z === 'market' ? 'Market block' : 'New beds')} ${i + 1}</td><td><b>${esc(FAMN[f0])}</b></td><td>${esc(su.join(', ') || 'Green manure (mustard, phacelia or lupin)')}</td><td>${esc(wi.join(', ') || (f0 === 'legume' ? 'Broad beans' : 'Green manure (oats, lupin or broad beans)'))}</td><td class="src">${esc(FAMN[f1])}</td></tr>`);
     }));
     h += `<h2>Bed plan for ${yr}</h2><p class="src">Each bed grows one crop family this year and moves on to the next family next year, so pests and diseases don't build up.</p>
       <div class="scroll"><table class="beds stack"><thead><tr><th>Bed</th><th>This year</th><th>Warm season</th><th>Cool season</th><th>Next year</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;

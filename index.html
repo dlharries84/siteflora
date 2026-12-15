@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
 <header id="top">
@@ -82,7 +82,7 @@
       <h3>Your zones</h3>
       <p class="note">Draw areas you've already decided on, such as an existing vegetable patch or a paddock. Suggestions fill in around them.</p>
       <div class="row">
-        <select id="zoneType" aria-label="Zone type"><option value="vegx">Existing vegetable patch</option><option value="veg">New vegetable beds</option><option value="orchard">Fruit trees and berries</option><option value="paddock">Paddock or pasture</option><option value="shelter">Shelterbelt</option><option value="riparian">Wetland and gully planting</option><option value="sunbed">Sunny beds</option><option value="partbed">Part-shade beds</option><option value="shadebed">Shade garden</option><option value="herb">Kitchen herbs</option><option value="border">Boundary screen planting</option><option value="rain">Rain garden</option><option value="open">Open lawn or patio</option><option value="asis">Leave as it is</option></select>
+        <select id="zoneType" aria-label="Zone type"><option value="vegx">Existing vegetable patch</option><option value="veg">New vegetable beds</option><option value="market">Market garden</option><option value="orchard">Fruit trees and berries</option><option value="paddock">Paddock or pasture</option><option value="shelter">Shelterbelt</option><option value="riparian">Wetland and gully planting</option><option value="sunbed">Sunny beds</option><option value="partbed">Part-shade beds</option><option value="shadebed">Shade garden</option><option value="herb">Kitchen herbs</option><option value="border">Boundary screen planting</option><option value="rain">Rain garden</option><option value="open">Open lawn or patio</option><option value="asis">Leave as it is</option></select>
         <button id="addZone" class="ghost">Draw zone</button>
       </div>
       <ul id="zoneList" class="list"></ul>
@@ -96,6 +96,11 @@
 
       <h3>Goals for this property</h3>
       <div id="goals" class="checks"></div>
+      <div id="scaleRow" class="scale" hidden>
+        <label for="gScale">Food garden size</label>
+        <select id="gScale"><option value="kitchen">Kitchen garden (feeds the household)</option><option value="market">Market garden (growing to sell)</option></select>
+        <p id="scaleNote" class="src"></p>
+      </div>
 
       <button id="analyse" class="primary">Analyse site and make plan</button>
       <ul id="steps" class="steps"></ul>
@@ -140,8 +145,8 @@
   </section>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="plants.js?v=12"></script>
-<script src="calendar.js?v=12"></script>
-<script src="app.js?v=12"></script>
+<script src="plants.js?v=13"></script>
+<script src="calendar.js?v=13"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>
